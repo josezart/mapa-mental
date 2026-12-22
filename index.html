@@ -40,12 +40,11 @@ button:disabled{opacity:.38;cursor:default}
 .node.dn.sel{background:var(--panel)}
 .node.editing{cursor:text;user-select:text;-webkit-user-select:text;transition:none;z-index:3}
 .node.drop{outline:3px dashed var(--focus);outline-offset:4px}
-.node.dragging{opacity:.35}
+.moving .node,.moving .fold,.moving .badge{transition:none!important}
+#stage.moving,.moving .node{cursor:grabbing}
 .fold{position:absolute;left:0;top:0;width:22px;height:22px;min-height:0;padding:0;border-radius:11px;font-size:12px;font-weight:650;line-height:18px;
   background:var(--panel);border:2px solid var(--v);--c:#456;--v:color-mix(in srgb,var(--c),white var(--lift));transition:transform .18s ease-out}
 .fold::after{content:"";position:absolute;inset:-7px}
-#ghost{position:fixed;z-index:9;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 12px;max-width:240px;
-  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;box-shadow:0 6px 18px #0003}
 .bar{position:fixed;display:flex;align-items:center;gap:2px;background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:4px;z-index:5}
 #top{left:calc(12px + env(safe-area-inset-left));top:calc(12px + env(safe-area-inset-top));max-width:calc(100vw - 24px)}
 #mapsBtn{font-weight:650;max-width:min(240px,40vw);overflow:hidden;text-overflow:ellipsis}
@@ -145,6 +144,7 @@ dialog button{background:var(--hover)}
   <button id="noteBtn" title="Shift+Enter">Nota</button>
   <button id="color" aria-haspopup="true">Cor</button>
   <button id="del" title="Delete">Excluir</button>
+  <button id="tidy" hidden>Organizar</button>
 </div>
 
 <aside class="side" id="lib" aria-label="Meus mapas" hidden>
@@ -175,7 +175,6 @@ dialog button{background:var(--hover)}
   <button id="bkOpen">Recuperar de um arquivo</button>
 </div>
 <div class="pop" id="colorPop" hidden><div id="colors"></div></div>
-<div id="ghost" hidden></div>
 <div id="toast" role="status" hidden><span></span><button></button></div>
 <input type="file" id="file" accept=".json,.md,.markdown,.txt" hidden>
 <dialog id="ghDlg"><form id="ghForm">
@@ -199,7 +198,8 @@ dialog button{background:var(--hover)}
     <dt>Espaço</dt><dd>Recolher ou expandir</dd>
     <dt>Delete</dt><dd>Excluir</dd>
     <dt>Ctrl+Z / Ctrl+Y</dt><dd>Desfazer / refazer</dd>
-    <dt>Arrastar ideia</dt><dd>Soltar sobre outra para mover o ramo</dd>
+    <dt>Arrastar ideia</dt><dd>Soltar em um espaço vazio para reposicionar, ou sobre outra ideia para virar subideia dela. No celular, toque na ideia antes de arrastar</dd>
+    <dt>Organizar</dt><dd>Voltar à disposição automática</dd>
   </dl>
   <p>Cada mudança é gravada neste navegador e, se você ligar, também no seu GitHub privado e em uma pasta do computador.</p>
   <form method="dialog"><button>Fechar</button></form>
@@ -229,6 +229,8 @@ function clean(n, depth = 0, seen = new Set()) {
   if (typeof n.id === 'string' && n.id && n.id.length < 40 && !seen.has(n.id)) o.id = n.id;
   seen.add(o.id);
   if (n.note) o.note = String(n.note);
+  // pos = [lado, dx do centro da ideia-mãe até a borda interna, dy entre os centros]
+  if (depth && Array.isArray(n.pos) && n.pos.length === 3 && n.pos.every(Number.isFinite)) o.pos = [n.pos[0] < 0 ? -1 : 1, n.pos[1], n.pos[2]];
   o.children = (Array.isArray(n.children) ? n.children : []).map(c => clean(c, depth + 1, seen));
   if (n.collapsed && depth) o.collapsed = true;
   if (n.side === 1 || n.side === -1) o.side = n.side;
@@ -314,20 +316,23 @@ function render() {
     let y = o.y + o.h / 2 - span(ks, o.d) / 2;
     const gx = o.d === 0 ? 74 : 52;
     for (const k of ks) {
-      k.x = side > 0 ? o.x + o.w + gx : o.x - gx - k.w;
-      k.y = y + (k.sh - k.h) / 2; y += k.sh + gap(o.d);
-      column(k, kidsOf(k), side);
+      k.side = side; k.x = side > 0 ? o.x + o.w + gx : o.x - gx - k.w; k.y = y + (k.sh - k.h) / 2;
+      if (k.n.pos) { // posição escolhida à mão; o lugar automático fica reservado para as vizinhas não pularem
+        const [sd, dx, dy] = k.n.pos, edge = o.x + o.w / 2 + dx;
+        k.side = sd; k.x = sd > 0 ? edge : edge - k.w; k.y = o.y + o.h / 2 + dy - k.h / 2;
+      }
+      y += k.sh + gap(o.d); column(k, kidsOf(k), k.side);
     }
   }
   const r = L.get(root().id); r.x = -r.w / 2; r.y = -r.h / 2;
-  const ks = kidsOf(r); column(r, ks.filter(k => k.side > 0), 1); column(r, ks.filter(k => k.side < 0), -1);
+  const ks = kidsOf(r); column(r, ks.filter(k => k.n.side > 0), 1); column(r, ks.filter(k => k.n.side < 0), -1);
 
   const paths = [];
   for (const o of L.values()) {
     o.el.style.transform = `translate(${o.x}px,${o.y}px)`;
     if (o.p) {
       const g = link(o), e = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-      e.setAttribute('d', `M${g[0]} ${g[1]}C${g[2]} ${g[1]} ${g[2]} ${g[3]} ${g[4]} ${g[3]}`);
+      e.setAttribute('d', `M${g[0]} ${g[1]}C${g.slice(2).join(' ')}`);
       e.style.stroke = `color-mix(in srgb,${COLORS[o.color][1]},white var(--lift))`;
       e.style.strokeWidth = o.d === 1 ? 4 : 2.5; paths.push(e);
     }
@@ -359,15 +364,19 @@ function render() {
   $('mapsBtn').textContent = name; document.title = name + ' · Mapa Mental';
   $('undo').disabled = !undoS.length; $('redo').disabled = !redoS.length;
   const isRoot = sel === root().id;
+  let pinned = false; walk(root(), n => { if (n.pos) pinned = true; }); $('tidy').hidden = !pinned;
   for (const i of ['sib', 'color', 'del']) $(i).disabled = isRoot;
   renderNote(); renderLib();
 }
 const midY = o => o.d > 1 ? o.y + o.h - 1.25 : o.y + o.h / 2;
 const out = o => [o.side > 0 ? o.x + o.w : o.x, midY(o)];
+// Curva em 8 números: início, dois controles e fim.
 function link(o) {
-  const p = L.get(o.p.id), x1 = p.d === 0 ? (o.side > 0 ? p.x + p.w - 6 : p.x + 6) : out(p)[0], y1 = midY(p);
-  const x2 = o.side > 0 ? o.x : o.x + o.w;
-  return [x1, y1, (x1 + x2) / 2, midY(o), x2];
+  const p = L.get(o.p.id), i = p.d === 0 ? 6 : 0, x1 = o.side > 0 ? p.x + p.w - i : p.x + i, y1 = midY(p), x2 = o.side > 0 ? o.x : o.x + o.w, y2 = midY(o);
+  if ((x2 - x1) * o.side >= 14) return [x1, y1, (x1 + x2) / 2, y1, (x1 + x2) / 2, y2, x2, y2];
+  // acima ou abaixo da ideia-mãe: liga na vertical
+  const up = o.y + o.h / 2 < p.y + p.h / 2, a = p.x + p.w / 2, b = o.x + o.w / 2, c = up ? p.y : p.y + p.h, d = up ? o.y + o.h : o.y;
+  return [a, c, a, (c + d) / 2, b, (c + d) / 2, b, d];
 }
 
 /* ---------- câmera ---------- */
@@ -433,12 +442,14 @@ function shift(dir) {
 function move(id, toId, side) {
   const { n, p } = find(id), t = find(toId).n;
   if (!p || has(n, toId)) return;
-  if (p === t && (t !== root() || n.side === side)) return;
+  if (p === t && !n.pos && (t !== root() || n.side === side)) return;
   mutate(() => {
+    delete n.pos; if (p === t && t !== root()) return;
     p.children.splice(p.children.indexOf(n), 1); t.children.push(n); t.collapsed = false; sel = id;
     if (t === root()) n.side = side; else { delete n.side; if (p === root()) delete n.color; }
   }); reveal();
 }
+function tidy() { mutate(() => walk(root(), n => { delete n.pos; })); fit(); toast('Mapa reorganizado automaticamente.', 'Desfazer', undo); }
 function navigate(key) {
   const o = L.get(sel), kids = o.n.collapsed ? [] : o.n.children;
   let t;
@@ -451,7 +462,7 @@ function navigate(key) {
     }
   } else {
     const dir = key === 'ArrowRight' ? 1 : -1;
-    if (o.d === 0) t = kids.find(c => c.side === dir);
+    if (o.d === 0) t = kids.find(c => L.get(c.id).side === dir);
     else if (dir === o.side) t = kids[0];
     else t = o.p;
   }
@@ -534,7 +545,8 @@ stage.addEventListener('pointerdown', e => {
   e.preventDefault(); stage.focus({ preventScroll: true });
   pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); stage.setPointerCapture(e.pointerId);
   if (pts.size === 2) { stopDrag(); const [a, b] = [...pts.values()]; g = { pinch: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; return; }
-  g = { id: el && e.button === 0 ? el.dataset.id : null, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, moved: false };
+  g = { id: el && e.button === 0 ? el.dataset.id : null, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, moved: false,
+    drag: el && e.button === 0 && el.dataset.id !== root().id && (e.pointerType !== 'touch' || el.dataset.id === sel) };
 });
 stage.addEventListener('pointermove', e => {
   if (!pts.has(e.pointerId) || !g) return;
@@ -545,22 +557,41 @@ stage.addEventListener('pointermove', e => {
     cam.x += mx - g.mx; cam.y += my - g.my; zoomAt(d / g.pinch, mx, my); Object.assign(g, { pinch: d, mx, my }); return;
   }
   if (!g.moved && Math.hypot(e.clientX - g.x0, e.clientY - g.y0) < 6) return;
-  g.moved = true;
-  if (g.id && g.id !== root().id) {
-    const gh = $('ghost'), n = L.get(g.id).n; gh.hidden = false; gh.textContent = n.text; gh.style.left = e.clientX + 12 + 'px'; gh.style.top = e.clientY + 10 + 'px';
-    els.get(g.id).classList.add('dragging');
-    const t = document.elementsFromPoint(e.clientX, e.clientY).map(x => x.closest('.node')).find(Boolean);
-    document.querySelectorAll('.drop').forEach(x => x.classList.remove('drop'));
-    g.drop = t && !has(n, t.dataset.id) ? t.dataset.id : null; if (g.drop) t.classList.add('drop');
-  } else { stage.classList.add('pan'); cam.x += e.clientX - g.x; cam.y += e.clientY - g.y; applyCam(); }
+  if (g.drag) {
+    const o = L.get(g.id); if (!o) { g = null; stopDrag(); return; }
+    if (!g.moved) { g.before = state(); g.old = o.n.pos; g.ox = (g.x0 - cam.x) / cam.s - o.x; g.oy = (g.y0 - cam.y) / cam.s - o.y; sel = g.id; stage.classList.add('moving'); }
+    g.moved = true; place(o, (e.clientX - cam.x) / cam.s - g.ox, (e.clientY - cam.y) / cam.s - g.oy);
+    if (!g.raf) { const me = g; g.raf = requestAnimationFrame(() => { me.raf = 0; if (g === me) { render(); mark(); } }); }
+  } else { g.moved = true; stage.classList.add('pan'); cam.x += e.clientX - g.x; cam.y += e.clientY - g.y; applyCam(); }
   g.x = e.clientX; g.y = e.clientY;
 });
-function stopDrag() { $('ghost').hidden = true; stage.classList.remove('pan'); document.querySelectorAll('.drop,.dragging').forEach(x => x.classList.remove('drop', 'dragging')); }
+// Guarda a posição em relação à ideia-mãe; o lado segue o centro do item.
+function place(o, x, y) {
+  const p = L.get(o.p.id), cx = p.x + p.w / 2, side = x + o.w / 2 >= cx ? 1 : -1;
+  o.n.pos = [side, Math.round((side > 0 ? x : x + o.w) - cx), Math.round(y + o.h / 2 - p.y - p.h / 2)];
+}
+function mark() {
+  const n = L.get(g.id)?.n; if (!n) return;
+  const t = document.elementsFromPoint(g.x, g.y).map(x => x.closest('.node')).find(x => x && !has(n, x.dataset.id));
+  document.querySelectorAll('.drop').forEach(x => x.classList.remove('drop'));
+  g.drop = t ? t.dataset.id : null; if (t) t.classList.add('drop');
+}
+function stopDrag() {
+  if (g && g.drag && g.moved) { const o = find(g.id); if (o) { if (g.old) o.n.pos = g.old; else delete o.n.pos; } render(); } // desfaz a prévia
+  stage.classList.remove('pan', 'moving'); document.querySelectorAll('.drop').forEach(x => x.classList.remove('drop'));
+}
 function up(e) {
   if (!pts.delete(e.pointerId) || !g) return;
-  const a = g; if (a.pinch) { if (!pts.size) g = null; return; } g = null; stopDrag();
+  const a = g; if (a.pinch) { if (!pts.size) g = null; return; }
+  const o = a.drag && a.moved && e.type !== 'pointercancel' && find(a.id); let pos;
+  if (o) { render(); mark(); pos = o.n.pos; }
+  stopDrag(); g = null;
   if (e.type === 'pointercancel') return;
-  if (a.moved) { if (a.drop) { const r = L.get(root().id); move(a.id, a.drop, (e.clientX - cam.x) / cam.s >= r.x + r.w / 2 ? 1 : -1); } return; }
+  if (a.moved) {
+    if (!o) return;
+    if (a.drop) { const r = L.get(root().id); return move(a.id, a.drop, (e.clientX - cam.x) / cam.s >= r.x + r.w / 2 ? 1 : -1); }
+    o.n.pos = pos; undoS.push(a.before); redoS = []; return commit();
+  }
   if (!a.id) return;
   const dbl = tap.id === a.id && e.timeStamp - tap.t < 400; tap = { id: a.id, t: e.timeStamp };
   sel = a.id; render(); if (dbl) startEdit();
@@ -688,7 +719,7 @@ function colorMenu() {
 }
 const on = (id, f) => $(id).addEventListener('click', f);
 on('mapsBtn', () => toggleLib()); on('libClose', () => toggleLib(false)); on('newMap', () => newMap()); on('newFolder', () => { naming = {}; render(); }); on('noteBtn', openNote); on('fileBtn', () => { endEdit(); pop('filePop', $('fileBtn')); }); on('color', colorMenu);
-for (const [id, f] of Object.entries({ undo, redo, child: addChild, sib: addSibling, edit: () => startEdit(), del: remove, zIn: () => zoomAt(1.2), zOut: () => zoomAt(1 / 1.2), fit }))
+for (const [id, f] of Object.entries({ undo, redo, child: addChild, sib: addSibling, edit: () => startEdit(), del: remove, zIn: () => zoomAt(1.2), zOut: () => zoomAt(1 / 1.2), fit, tidy }))
   on(id, () => { closePops(); f(); if (!editing) stage.focus({ preventScroll: true }); });
 // Mantém o foco da edição até o botão agir (evita fechar o teclado do celular).
 $('tools').addEventListener('pointerdown', e => { if (editing) e.preventDefault(); });
@@ -717,7 +748,7 @@ function exportPNG() {
   const b = bounds(), P = 40, W = b.w + 2 * P, H = b.h + 2 * P, S = Math.min(2, 12000 / W, 12000 / H, Math.sqrt(6e7 / (W * H)));
   const c = document.createElement('canvas'); c.width = Math.ceil(W * S); c.height = Math.ceil(H * S);
   const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.scale(S, S); x.translate(P - b.x, P - b.y); x.lineCap = 'round';
-  for (const o of L.values()) if (o.p) { const g = link(o); x.beginPath(); x.moveTo(g[0], g[1]); x.bezierCurveTo(g[2], g[1], g[2], g[3], g[4], g[3]); x.strokeStyle = COLORS[o.color][1]; x.lineWidth = o.d === 1 ? 4 : 2.5; x.stroke(); }
+  for (const o of L.values()) if (o.p) { const g = link(o); x.beginPath(); x.moveTo(g[0], g[1]); x.bezierCurveTo(...g.slice(2)); x.strokeStyle = COLORS[o.color][1]; x.lineWidth = o.d === 1 ? 4 : 2.5; x.stroke(); }
   for (const o of L.values()) {
     const cs = getComputedStyle(o.el), pl = parseFloat(cs.paddingLeft), pt = parseFloat(cs.paddingTop), lh = parseFloat(cs.lineHeight), fs = parseFloat(cs.fontSize);
     if (o.d < 2) { x.fillStyle = o.d ? COLORS[o.color][1] : '#17212b'; x.beginPath(); x.roundRect(o.x, o.y, o.w, o.h, o.d ? 8 : 12); x.fill(); }
@@ -774,7 +805,7 @@ addEventListener('drop', e => { e.preventDefault(); importFile(e.dataTransfer.fi
 // mapas.json tem sempre o estado atual; mapas-AAAA-MM-DD.json guarda o último estado de cada dia.
 const canDir = 'showDirectoryPicker' in window;
 let dir = null, bk = 'off', bkAt = '', dirty = false, bkT, running = null;
-const strip = n => [n.text, n.note || '', n.color ?? null, !!n.collapsed, n.children.map(strip)];
+const strip = n => [n.text, n.note || '', n.pos || null, n.color ?? null, !!n.collapsed, n.children.map(strip)];
 function idb(mode, f) {
   return new Promise((ok, no) => {
     const q = indexedDB.open('mapa-mental', 1); q.onupgradeneeded = () => q.result.createObjectStore('kv'); q.onerror = () => no(q.error);
@@ -935,7 +966,7 @@ function ghSync() {
   })().finally(() => { ghRun = null; if (ghDirty && ghS === 'on') ghT = setTimeout(ghSync, 3000); });
   return ghRun;
 }
-const idle = () => !document.hidden && !editing && document.activeElement !== $('noteTxt');
+const idle = () => !document.hidden && !editing && !g && document.activeElement !== $('noteTxt');
 setInterval(() => { if (gh && (ghDirty || idle())) ghSync(); }, 45000);
 addEventListener('online', () => ghSync());
 $('ghSet').addEventListener('click', () => { closePops(); $('ghRepo').value = gh?.repo || ''; $('ghTok').value = ''; $('ghFail').textContent = ''; $('ghDlg').showModal(); });

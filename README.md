@@ -13,7 +13,8 @@ Para usar pela internet, ative o GitHub Pages: **Settings › Pages › Deploy f
 - Vários mapas, organizados em pastas, com gravação automática
 - Notas com textos longos em qualquer ideia
 - Organização automática dos ramos à esquerda e à direita
-- Arrastar um ramo para outro lugar, trocar a cor, recolher e expandir
+- Arrastar qualquer ideia para a posição desejada, ou soltá-la sobre outra para mudar de ramo
+- Trocar a cor, recolher, expandir e reorganizar automaticamente
 - Desfazer e refazer
 - Exportação em PNG, Markdown e JSON
 - Importação de JSON, Markdown e TXT com recuo
