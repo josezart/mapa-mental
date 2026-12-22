@@ -10,7 +10,8 @@ Para usar pela internet, ative o GitHub Pages: **Settings › Pages › Deploy f
 
 ## Recursos
 
-- Vários mapas, com gravação automática no navegador
+- Vários mapas, organizados em pastas, com gravação automática
+- Notas com textos longos em qualquer ideia
 - Organização automática dos ramos à esquerda e à direita
 - Arrastar um ramo para outro lugar, trocar a cor, recolher e expandir
 - Desfazer e refazer
@@ -25,7 +26,8 @@ Para usar pela internet, ative o GitHub Pages: **Settings › Pages › Deploy f
 | Tab | Nova subideia |
 | Enter | Nova ideia ao lado |
 | F2 ou digitar | Editar o texto |
-| Shift+Enter | Quebrar linha ao editar |
+| Shift+Enter (durante a edição) | Quebrar linha |
+| Shift+Enter (fora da edição) | Abrir a nota da ideia |
 | Setas | Navegar |
 | Alt+↑ / Alt+↓ | Mudar a ordem |
 | Espaço | Recolher ou expandir |

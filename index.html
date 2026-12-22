@@ -56,10 +56,34 @@ button:disabled{opacity:.38;cursor:default}
 .sep{width:1px;align-self:stretch;margin:5px 3px;background:var(--line);flex:none}
 .pop{position:fixed;z-index:7;background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:6px;box-shadow:0 10px 28px #0002;max-width:calc(100vw - 24px);max-height:70vh;overflow:auto}
 .pop>button,.row>button:first-child{display:block;width:100%;text-align:left}
-.row{display:flex;align-items:center}
-.row>button:first-child{overflow:hidden;text-overflow:ellipsis;width:230px}
-.row .on{font-weight:650}
-.row .rm{color:var(--muted);font-size:13px}
+.pop>p{margin:4px 11px;color:var(--muted);font-size:13px}
+.side{position:fixed;z-index:6;top:calc(68px + env(safe-area-inset-top));bottom:calc(72px + env(safe-area-inset-bottom));display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:8px}
+.side header{display:flex;align-items:flex-start;gap:8px;padding:2px 0 6px 9px}
+.side h2{flex:1;min-width:0;margin:6px 0 0;font-size:16px;line-height:1.35;max-height:4.05em;overflow:hidden;overflow-wrap:anywhere}
+.side header button{color:var(--muted)}
+#lib{left:calc(12px + env(safe-area-inset-left));width:310px}
+#note{right:calc(12px + env(safe-area-inset-right));width:360px}
+.acts{display:flex;gap:6px;padding:0 4px 8px}.acts button{flex:1;background:var(--hover);padding:7px 6px}
+#libList{overflow:auto;flex:1;min-height:0;padding:2px}
+#libList section{border-radius:8px;padding-bottom:4px}
+#libList section.over{outline:2px dashed var(--focus)}
+#libList h3{font-size:13px;font-weight:600;color:var(--muted);margin:10px 9px 4px}
+#libList p{margin:4px 9px;color:var(--muted);font-size:13px}
+.kids{margin-left:13px;padding-left:5px;border-left:1.5px solid var(--line)}
+.row{display:flex;align-items:center;border-radius:7px}
+.row>button:first-child{flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;padding:7px 9px}
+.row.on{background:var(--hover)}.row.on>button:first-child{font-weight:650}
+.row.folder>button:first-child{display:flex;align-items:center;font-weight:600}
+.row.folder>button:first-child::before{content:"";flex:none;border:solid currentColor;border-width:0 1.8px 1.8px 0;padding:2.4px;margin:0 10px 0 2px;transform:rotate(-45deg)}
+.row.folder>button[aria-expanded=true]::before{transform:rotate(45deg)}
+.fname{overflow:hidden;text-overflow:ellipsis}.n{margin-left:8px;color:var(--muted);font-weight:400}
+.more{color:var(--muted);padding:4px 11px;flex:none}
+.name{width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:7px;background:var(--bg);margin-bottom:4px}
+#noteTxt{flex:1;resize:none;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--ink);font:inherit;line-height:1.55;padding:11px 12px;min-height:0}
+.node.noted{padding-right:32px}.node.d0.noted{padding-right:42px}
+.badge{position:absolute;left:0;top:0;width:24px;height:24px;min-height:0;padding:5px;border-radius:5px;line-height:0;transition:transform .18s ease-out;z-index:2}
+.badge path{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round}
+.badge:hover:not(:disabled){background:#8886}
 .pop hr{border:0;border-top:1px solid var(--line);margin:5px 4px}
 #colors{display:grid;grid-template-columns:repeat(4,40px);gap:4px}
 #colors button{width:40px;height:40px;padding:0;background:var(--c);border:4px solid var(--panel);border-radius:12px}
@@ -84,9 +108,11 @@ dialog button{background:var(--hover)}
   #zoom{top:auto;right:8px;bottom:calc(74px + env(safe-area-inset-bottom))}
   #toast{bottom:calc(130px + env(safe-area-inset-bottom))}
   #tools{justify-content:flex-start}
-  #tools button{padding:7px 9px}
+  #tools button{padding:7px 8px}
+  #lib{right:12px;width:auto}
+  #note{left:8px;right:8px;width:auto;top:auto;bottom:calc(8px + env(safe-area-inset-bottom));height:52vh;z-index:7}
 }
-@media (prefers-reduced-motion:reduce){.node,.fold{transition:none}}
+@media (prefers-reduced-motion:reduce){.node,.fold,.badge{transition:none}}
 </style>
 </head>
 <body>
@@ -95,7 +121,7 @@ dialog button{background:var(--hover)}
 </main>
 
 <div class="bar" id="top">
-  <button id="mapsBtn" aria-haspopup="true"></button><span class="sep"></span>
+  <button id="mapsBtn" aria-expanded="false"></button><span class="sep"></span>
   <button id="undo" title="Ctrl+Z">Desfazer</button>
   <button id="redo" title="Ctrl+Y">Refazer</button><span class="sep"></span>
   <button id="fileBtn" aria-haspopup="true">Arquivo</button>
@@ -109,11 +135,21 @@ dialog button{background:var(--hover)}
   <button id="child" title="Tab">+ Subideia</button>
   <button id="sib" title="Enter">+ Ao lado</button><span class="sep"></span>
   <button id="edit" title="F2">Editar</button>
+  <button id="noteBtn" title="Shift+Enter">Nota</button>
   <button id="color" aria-haspopup="true">Cor</button>
   <button id="del" title="Delete">Excluir</button>
 </div>
 
-<div class="pop" id="mapsPop" hidden></div>
+<aside class="side" id="lib" aria-label="Meus mapas" hidden>
+  <header><h2>Meus mapas</h2><button id="libClose">Fechar</button></header>
+  <div class="acts"><button id="newMap">+ Novo mapa</button><button id="newFolder">+ Nova pasta</button></div>
+  <div id="libList"></div>
+</aside>
+<aside class="side" id="note" aria-label="Nota" hidden>
+  <header><h2 id="noteTitle"></h2><button id="noteClose">Fechar</button></header>
+  <textarea id="noteTxt" aria-label="Texto da nota" placeholder="Escreva aqui a explicação detalhada desta ideia."></textarea>
+</aside>
+<div class="pop" id="menuPop" hidden></div>
 <div class="pop" id="filePop" hidden>
   <button data-x="png">Exportar imagem (PNG)</button>
   <button data-x="md">Exportar texto (Markdown)</button>
@@ -137,7 +173,8 @@ dialog button{background:var(--hover)}
     <dt>Tab</dt><dd>Nova subideia</dd>
     <dt>Enter</dt><dd>Nova ideia ao lado</dd>
     <dt>F2 ou digitar</dt><dd>Editar o texto</dd>
-    <dt>Shift+Enter</dt><dd>Quebrar linha ao editar</dd>
+    <dt>Shift+Enter</dt><dd>Quebrar linha, durante a edição</dd>
+    <dt>Shift+Enter</dt><dd>Abrir a nota da ideia selecionada</dd>
     <dt>Setas</dt><dd>Navegar</dd>
     <dt>Alt+↑ / Alt+↓</dt><dd>Mudar a ordem</dd>
     <dt>Espaço</dt><dd>Recolher ou expandir</dd>
@@ -167,10 +204,13 @@ function sample() {
   ]);
 }
 // Aceita só a estrutura esperada, venha de arquivo ou do navegador.
-function clean(n, depth = 0) {
+function clean(n, depth = 0, seen = new Set()) {
   if (!n || typeof n !== 'object' || depth > 2000) throw new Error('formato');
   const o = N(String(n.text ?? '').slice(0, 100000) || NEW);
-  o.children = (Array.isArray(n.children) ? n.children : []).map(c => clean(c, depth + 1));
+  if (typeof n.id === 'string' && n.id && n.id.length < 40 && !seen.has(n.id)) o.id = n.id;
+  seen.add(o.id);
+  if (n.note) o.note = String(n.note);
+  o.children = (Array.isArray(n.children) ? n.children : []).map(c => clean(c, depth + 1, seen));
   if (n.collapsed && depth) o.collapsed = true;
   if (n.side === 1 || n.side === -1) o.side = n.side;
   if (Number.isInteger(n.color) && COLORS[n.color]) o.color = n.color;
@@ -178,19 +218,20 @@ function clean(n, depth = 0) {
 }
 let store, storageOk = true;
 const newEntry = r => ({ id: uid(), t: Date.now(), root: r });
-const cleanMaps = a => a.map(m => ({ id: String(m.id || uid()), t: Number(m.t) || 0, root: clean(m.root) }));
+const cleanMaps = a => a.map(m => ({ id: String(m.id || uid()), t: Number(m.t) || 0, root: clean(m.root), ...(m.f ? { f: String(m.f) } : {}) }));
+const cleanFolders = a => (Array.isArray(a) ? a : []).map(f => ({ id: String(f.id), t: Number(f.t) || 0, name: String(f.name || 'Pasta').slice(0, 80) }));
 function load() {
   const raw = localStorage.getItem(KEY);
   if (raw) try {
     const s = JSON.parse(raw), maps = cleanMaps(s.maps);
-    if (maps.length) { store = { maps, active: s.active, deleted: s.deleted || {}, synced: s.synced || {} }; return; }
+    if (maps.length) { store = { maps, active: s.active, deleted: s.deleted || {}, synced: s.synced || {}, folders: cleanFolders(s.folders), closed: s.closed || {} }; return; }
   } catch (e) {
     // Nunca descarta dados ilegíveis: guarda o original antes de recomeçar.
     localStorage.setItem(KEY + '.ilegivel-' + Date.now(), raw);
     setTimeout(() => toast('Os dados deste navegador estavam ilegíveis. O original foi preservado; recupere os mapas pela pasta de backup.'), 500);
   }
   const m = newEntry(sample()); m.t = 0;
-  store = { maps: [m], active: m.id, deleted: {}, synced: {} };
+  store = { maps: [m], active: m.id, deleted: {}, synced: {}, folders: [], closed: {} };
 }
 function save(touch = true) {
   if (touch) cur().t = Date.now();
@@ -224,7 +265,7 @@ function firstLevel(n) {
 
 /* ---------- layout ---------- */
 let L = new Map();
-const els = new Map(), folds = new Map();
+const els = new Map(), folds = new Map(), badges = new Map();
 function render() {
   const seen = new Set(), seenF = new Set();
   L = new Map();
@@ -236,7 +277,7 @@ function render() {
       el = document.createElement('div'); el.dataset.id = n.id; world.append(el); els.set(n.id, el);
     }
     const ed = editing && editing.id === n.id;
-    el.className = 'node ' + (d === 0 ? 'd0' : d === 1 ? 'd1' : 'dn') + (n.id === sel ? ' sel' : '') + (ed ? ' editing' : '');
+    el.className = 'node ' + (d === 0 ? 'd0' : d === 1 ? 'd1' : 'dn') + (n.id === sel ? ' sel' : '') + (ed ? ' editing' : '') + (n.note ? ' noted' : '');
     if (!ed && el.textContent !== n.text) el.textContent = n.text;
     if (d) el.style.setProperty('--c', COLORS[color][1]);
     L.set(n.id, { n, p, d, side, color, el });
@@ -282,6 +323,14 @@ function render() {
       b.style.transform = `translate(${ax + o.side * 13 - 11}px,${ay - 11}px)`;
     }
   }
+  for (const o of L.values()) {
+    let b = badges.get(o.n.id); if (!o.n.note) continue;
+    if (!b) { b = document.createElement('button'); b.className = 'badge'; b.dataset.note = o.n.id; b.tabIndex = -1; b.innerHTML = '<svg width="14" height="14" viewBox="0 0 14 14"><path d="M1.5 3h11M1.5 7h11M1.5 11h7"/></svg>'; b.setAttribute('aria-label', 'Abrir nota'); world.append(b); badges.set(o.n.id, b); }
+    b.title = o.n.note.length > 300 ? o.n.note.slice(0, 300) + '…' : o.n.note;
+    b.style.color = o.d === 0 ? 'var(--root-ink)' : o.d === 1 ? '#fff' : 'var(--ink)';
+    b.style.transform = `translate(${o.x + o.w - (o.d === 0 ? 34 : 28)}px,${o.y + o.h / 2 - 12}px)`;
+  }
+  for (const [id, b] of badges) if (!L.has(id) || !L.get(id).n.note) { b.remove(); badges.delete(id); }
   for (const [id, b] of folds) if (!seenF.has(id)) { b.remove(); folds.delete(id); }
   svg.replaceChildren(...paths);
   if (!L.has(sel)) { sel = root().id; L.get(sel).el.classList.add('sel'); }
@@ -291,6 +340,7 @@ function render() {
   $('undo').disabled = !undoS.length; $('redo').disabled = !redoS.length;
   const isRoot = sel === root().id;
   for (const i of ['sib', 'color', 'del']) $(i).disabled = isRoot;
+  renderNote(); renderLib();
 }
 const midY = o => o.d > 1 ? o.y + o.h - 1.25 : o.y + o.h / 2;
 const out = o => [o.side > 0 ? o.x + o.w : o.x, midY(o)];
@@ -317,7 +367,7 @@ function bounds() {
   for (const o of L.values()) { a = Math.min(a, o.x); b = Math.min(b, o.y); c = Math.max(c, o.x + o.w); d = Math.max(d, o.y + o.h); }
   return { x: a, y: b, w: c - a, h: d - b };
 }
-const inset = () => innerWidth <= 720 ? { t: 72, b: 132, l: 18, r: 18 } : { t: 76, b: 84, l: 40, r: 40 };
+const inset = () => innerWidth <= 720 ? { t: 72, b: $('note').hidden ? 132 : innerHeight * .55 + 14, l: 18, r: 18 } : { t: 76, b: 84, l: $('lib').hidden ? 40 : 346, r: $('note').hidden ? 40 : 396 };
 function fit() {
   const b = bounds(), i = inset(), W = innerWidth - i.l - i.r, H = innerHeight - i.t - i.b;
   cam.s = Math.min(1.15, Math.max(.15, Math.min(W / b.w, H / b.h)));
@@ -400,6 +450,7 @@ function startEdit(all) {
   const s = getSelection(); s.removeAllRanges(); s.addRange(r);
 }
 function endEdit(cancel) {
+  flushNote();
   if (!editing) return;
   const e = editing, o = find(e.id), el = els.get(e.id); editing = null;
   if (!el || !o) return;
@@ -425,6 +476,7 @@ stage.addEventListener('scroll', () => { stage.scrollTop = stage.scrollLeft = 0;
 addEventListener('keydown', e => {
   if ($('help').open) return;
   const mod = e.ctrlKey || e.metaKey, k = e.key;
+  if (e.target.matches('textarea,input')) { if (k === 'Escape' && e.target === $('noteTxt')) { e.preventDefault(); closeNote(); } return; }
   if (k === 'Escape' && closePops()) return;
   if (editing) {
     if (e.isComposing) return;
@@ -444,6 +496,7 @@ addEventListener('keydown', e => {
   if (document.activeElement !== stage && document.activeElement !== document.body) return;
   const act = { Tab: addChild, Enter: addSibling, F2: () => startEdit(), Delete: remove, Backspace: remove, ' ': () => toggle(sel) }[k];
   if (k === 'Tab' && e.shiftKey) return;
+  if (k === 'Enter' && e.shiftKey) { e.preventDefault(); return openNote(); }
   if (act) { e.preventDefault(); act(); }
   else if (e.altKey && (k === 'ArrowUp' || k === 'ArrowDown')) { e.preventDefault(); shift(k === 'ArrowUp' ? -1 : 1); }
   else if (k.startsWith('Arrow') && !e.altKey) { e.preventDefault(); navigate(k); }
@@ -454,7 +507,7 @@ addEventListener('keydown', e => {
 const pts = new Map(); let g = null, tap = { id: null, t: 0 };
 stage.addEventListener('pointerdown', e => {
   closePops();
-  const f = e.target.closest('.fold'); if (f) return;
+  if (e.target.closest('.fold,.badge')) return;
   const el = e.target.closest('.node');
   if (el && editing && el.dataset.id === editing.id) return;
   endEdit(); if (e.button > 1) return;
@@ -493,7 +546,7 @@ function up(e) {
   sel = a.id; render(); if (dbl) startEdit();
 }
 stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
-stage.addEventListener('click', e => { const f = e.target.closest('.fold'); if (f) { toggle(f.dataset.fold); stage.focus({ preventScroll: true }); } });
+stage.addEventListener('click', e => { const f = e.target.closest('.fold'); if (f) { toggle(f.dataset.fold); stage.focus({ preventScroll: true }); } const b = e.target.closest('.badge'); if (b) { endEdit(); sel = b.dataset.note; openNote(); } });
 stage.addEventListener('wheel', e => {
   e.preventDefault(); const u = e.deltaMode === 1 ? 16 : 1;
   if (e.ctrlKey || e.metaKey) zoomAt(Math.exp(-Math.max(-60, Math.min(60, e.deltaY * u)) * .006), e.clientX, e.clientY);
@@ -501,7 +554,7 @@ stage.addEventListener('wheel', e => {
 }, { passive: false });
 
 /* ---------- menus ---------- */
-const POPS = ['mapsPop', 'filePop', 'colorPop', 'bkPop'];
+const POPS = ['menuPop', 'filePop', 'colorPop', 'bkPop'];
 function closePops() { let o = false; POPS.forEach(p => { if (!$(p).hidden) o = true; $(p).hidden = true; }); return o; }
 function pop(id, btn, above) {
   const p = $(id), was = p.hidden; closePops(); if (!was) return; p.hidden = false;
@@ -515,24 +568,97 @@ function toast(msg, label, f) {
   b.onclick = () => { t.hidden = true; f(); }; t.style.paddingRight = label ? '' : '15px'; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 7000);
 }
 function open(id) { endEdit(); store.active = id; undoS = []; redoS = []; sel = root().id; save(false); render(); home(); }
-function newMap(r) { const m = newEntry(r || N('Tema central')); endEdit(); store.maps.push(m); open(m.id); queueBackup(); if (!r) startEdit(true); }
-function mapsMenu() {
-  endEdit(); const p = $('mapsPop'); p.replaceChildren();
-  const btn = (t, f, c = '') => { const b = document.createElement('button'); b.textContent = t; b.className = c; b.onclick = f; return b; };
-  for (const m of store.maps) {
-    const row = document.createElement('div'); row.className = 'row'; const name = m.root.text.replace(/\s+/g, ' ');
-    const rm = btn('Excluir', () => {
-      const i = store.maps.indexOf(m), act = store.active; closePops(); store.maps.splice(i, 1); store.deleted[m.id] = Date.now();
-      if (!store.maps.length) store.maps.push(newEntry(N('Tema central')));
-      open(store.maps.some(x => x.id === act) ? act : store.maps[Math.max(0, i - 1)].id);
-      queueBackup();
-      toast(`“${name.slice(0, 40)}” excluído.`, 'Desfazer', () => { delete store.deleted[m.id]; m.t = Date.now(); store.maps.splice(i, 0, m); open(m.id); queueBackup(); });
-    }, 'rm'); rm.setAttribute('aria-label', 'Excluir mapa ' + name);
-    row.append(btn(name, () => { closePops(); open(m.id); stage.focus(); }, m.id === store.active ? 'on' : ''), rm); p.append(row);
-  }
-  p.append(document.createElement('hr'), btn('+ Novo mapa', () => { closePops(); newMap(); }));
-  pop('mapsPop', $('mapsBtn'));
+function newMap(r, f) { const m = newEntry(r || N('Tema central')); if (f) { m.f = f; delete store.closed[f]; } endEdit(); if (small()) $('lib').hidden = true; store.maps.push(m); open(m.id); queueBackup(); if (!r) startEdit(true); }
+let naming = null; // pasta sendo criada ({}) ou renomeada ({ id })
+const small = () => innerWidth <= 720;
+const title = m => m.root.text.replace(/\s+/g, ' ');
+const mk = (tag, cls, txt, f) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; if (f) e.onclick = f; return e; };
+function toggleLib(show = $('lib').hidden) { endEdit(); closePops(); naming = null; $('lib').hidden = !show; $('mapsBtn').setAttribute('aria-expanded', show); if (show && small()) closeNote(); render(); }
+function saveLib() { save(false); queueBackup(); render(); }
+function removeMap(m) {
+  const i = store.maps.indexOf(m), act = store.active; closePops(); endEdit(); store.maps.splice(i, 1); store.deleted[m.id] = Date.now();
+  if (!store.maps.length) store.maps.push(newEntry(N('Tema central')));
+  if (act === m.id) open(store.maps[Math.max(0, i - 1)].id);
+  saveLib();
+  toast(`“${title(m).slice(0, 40)}” excluído.`, 'Desfazer', () => { delete store.deleted[m.id]; m.t = Date.now(); store.maps.splice(i, 0, m); open(m.id); queueBackup(); });
 }
+function moveMap(m, f) { closePops(); if ((m.f || '') === (f || '')) return; if (f) m.f = f; else delete m.f; m.t = Date.now(); if (f) delete store.closed[f]; saveLib(); }
+function removeFolder(f) {
+  closePops(); const inside = store.maps.filter(m => m.f === f.id); store.folders.splice(store.folders.indexOf(f), 1); store.deleted[f.id] = Date.now(); saveLib();
+  toast(`Pasta “${f.name.slice(0, 40)}” excluída.${inside.length ? ' Os mapas dela foram mantidos.' : ''}`, 'Desfazer', () => { delete store.deleted[f.id]; f.t = Date.now(); store.folders.push(f); saveLib(); });
+}
+function menu(btn, items) {
+  const p = $('menuPop'); p.replaceChildren(...items.map(i => i === '-' ? mk('hr') : typeof i === 'string' ? mk('p', '', i) : mk('button', '', i[0], i[1])));
+  pop('menuPop', btn); const r = p.getBoundingClientRect(); if (r.bottom > innerHeight - 8) p.style.top = Math.max(8, innerHeight - r.height - 8) + 'px';
+}
+function nameInput(f) {
+  const i = mk('input', 'name'); i.value = f ? f.name : ''; i.placeholder = 'Nome da pasta'; i.maxLength = 80; i.setAttribute('aria-label', 'Nome da pasta');
+  const done = ok => {
+    if (!naming) return; naming = null; const v = i.value.trim();
+    if (ok && v) { if (f) { f.name = v; f.t = Date.now(); } else store.folders.push({ id: uid(), t: Date.now(), name: v }); saveLib(); } else render();
+  };
+  i.onkeydown = e => { if (e.key === 'Enter') done(true); else if (e.key === 'Escape') done(false); }; i.onblur = () => done(true);
+  setTimeout(() => { i.focus(); i.select(); }); return i;
+}
+function dropZone(el, f) {
+  el.ondragover = e => { if (!dragMap) return; e.preventDefault(); el.classList.add('over'); };
+  el.ondragleave = e => { if (!el.contains(e.relatedTarget)) el.classList.remove('over'); };
+  el.ondrop = e => { if (!dragMap) return; e.preventDefault(); e.stopPropagation(); const m = dragMap; dragMap = null; el.classList.remove('over'); moveMap(m, f); };
+  return el;
+}
+let dragMap = null;
+function mapRow(m) {
+  const row = mk('div', 'row' + (m.id === store.active ? ' on' : '')), b = mk('button', '', title(m), () => { open(m.id); if (small()) toggleLib(false); stage.focus({ preventScroll: true }); });
+  const more = mk('button', 'more', '⋯', () => menu(more, [
+    ...(store.folders.length ? ['Mover para', ...sorted().filter(f => f.id !== m.f).map(f => [f.name, () => moveMap(m, f.id)]), ...(folderOf(m) ? [['Sem pasta', () => moveMap(m)]] : []), '-'] : []),
+    ['Excluir mapa', () => removeMap(m)]]));
+  more.setAttribute('aria-label', 'Opções do mapa ' + title(m));
+  if (m.id === store.active) b.setAttribute('aria-current', 'true');
+  row.draggable = true; row.ondragstart = e => { dragMap = m; e.dataTransfer.setData('text/plain', title(m)); }; row.ondragend = () => dragMap = null;
+  row.append(b, more); return row;
+}
+const sorted = () => [...store.folders].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { numeric: true }));
+const folderOf = m => store.folders.find(f => f.id === m.f);
+function renderLib() {
+  if ($('lib').hidden || (naming && naming.shown)) return;
+  const list = $('libList'), top = list.scrollTop, out = [];
+  if (naming && !naming.id) out.push(nameInput());
+  for (const f of sorted()) {
+    const box = dropZone(mk('section'), f.id), maps = store.maps.filter(m => m.f === f.id), closed = !!store.closed[f.id];
+    if (naming && naming.id === f.id) box.append(nameInput(f));
+    else {
+      const row = mk('div', 'row folder'), b = mk('button', '', null, () => { if (closed) delete store.closed[f.id]; else store.closed[f.id] = true; save(false); render(); });
+      b.setAttribute('aria-expanded', !closed); b.append(mk('span', 'fname', f.name), mk('span', 'n', maps.length));
+      const more = mk('button', 'more', '⋯', () => menu(more, [['Novo mapa nesta pasta', () => { closePops(); newMap(null, f.id); }], ['Renomear', () => { closePops(); naming = { id: f.id }; render(); }], '-', ['Excluir pasta', () => removeFolder(f)]]));
+      more.setAttribute('aria-label', 'Opções da pasta ' + f.name); row.append(b, more); box.append(row);
+    }
+    if (!closed) { const k = mk('div', 'kids'); if (maps.length) k.append(...maps.map(mapRow)); else k.append(mk('p', '', 'Nenhum mapa nesta pasta.')); box.append(k); }
+    out.push(box);
+  }
+  const loose = store.maps.filter(m => !folderOf(m)), box = dropZone(mk('section'), null);
+  if (store.folders.length) box.append(mk('h3', '', 'Sem pasta'));
+  box.append(...loose.map(mapRow)); out.push(box);
+  list.replaceChildren(...out); list.scrollTop = top; if (naming) naming.shown = true;
+}
+
+/* ---------- notas ---------- */
+let noteFor = null, noteUndo = null, noteT = 0;
+function flushNote() { if (noteT) { clearTimeout(noteT); noteT = 0; save(); } }
+function openNote() { endEdit(); closePops(); if (small()) $('lib').hidden = true; $('note').hidden = false; render(); reveal(); $('noteTxt').focus({ preventScroll: true }); }
+function closeNote() { flushNote(); if ($('note').hidden) return; $('note').hidden = true; noteFor = null; stage.focus({ preventScroll: true }); }
+function renderNote() {
+  if ($('note').hidden) return;
+  const n = find(sel).n, t = $('noteTxt'); $('noteTitle').textContent = n.text.replace(/\s+/g, ' ');
+  if (noteFor !== n.id || (document.activeElement !== t && t.value !== (n.note || ''))) { noteFor = n.id; noteUndo = null; t.value = n.note || ''; t.scrollTop = 0; }
+}
+$('noteTxt').addEventListener('input', e => {
+  const o = find(noteFor); if (!o) return;
+  if (noteUndo !== noteFor) { undoS.push(state()); redoS = []; noteUndo = noteFor; } // uma etapa de desfazer por sessão de escrita
+  if (e.target.value.trim()) o.n.note = e.target.value; else delete o.n.note;
+  clearTimeout(noteT); noteT = setTimeout(flushNote, 300); render();
+});
+$('noteTxt').addEventListener('blur', () => { noteUndo = null; flushNote(); });
+$('noteClose').addEventListener('click', closeNote);
 function colorMenu() {
   endEdit(); const cu = L.get(sel).color;
   $('colors').replaceChildren(...COLORS.map(([name, c], i) => {
@@ -541,7 +667,7 @@ function colorMenu() {
   })); pop('colorPop', $('color'), true);
 }
 const on = (id, f) => $(id).addEventListener('click', f);
-on('mapsBtn', mapsMenu); on('fileBtn', () => { endEdit(); pop('filePop', $('fileBtn')); }); on('color', colorMenu);
+on('mapsBtn', () => toggleLib()); on('libClose', () => toggleLib(false)); on('newMap', () => newMap()); on('newFolder', () => { naming = {}; render(); }); on('noteBtn', openNote); on('fileBtn', () => { endEdit(); pop('filePop', $('fileBtn')); }); on('color', colorMenu);
 for (const [id, f] of Object.entries({ undo, redo, child: addChild, sib: addSibling, edit: () => startEdit(), del: remove, zIn: () => zoomAt(1.2), zOut: () => zoomAt(1 / 1.2), fit }))
   on(id, () => { closePops(); f(); if (!editing) stage.focus({ preventScroll: true }); });
 // Mantém o foco da edição até o botão agir (evita fechar o teclado do celular).
@@ -551,11 +677,13 @@ $('tools').addEventListener('pointerdown', e => { if (editing) e.preventDefault(
 const fname = () => (root().text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).toLowerCase() || 'mapa');
 function download(blob, ext) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${fname()}.${ext}`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
 const exportJSON = () => download(new Blob([JSON.stringify({ app: 'mapa-mental', version: 1, root: root() }, null, 2)], { type: 'application/json' }), 'json');
-function toMarkdown() { const o = []; walk(root(), (n, p, d) => { const t = n.text.replace(/\s*\n\s*/g, ' '); o.push(d ? '  '.repeat(d - 1) + '- ' + t : '# ' + t + '\n'); }); return o.join('\n') + '\n'; }
+function toMarkdown() { const o = []; walk(root(), (n, p, d) => { const t = n.text.replace(/\s*\n\s*/g, ' '); const q = n.note ? n.note.split('\n').map(l => '  '.repeat(d) + ('> ' + l).trimEnd()) : []; if (d) o.push('  '.repeat(d - 1) + '- ' + t, ...q); else o.push('# ' + t + '\n', ...(q.length ? [...q, ''] : [])); }); return o.join('\n') + '\n'; }
 function fromMarkdown(txt, name) {
   const top = N(name), st = [{ lv: -1, n: top }]; let h = 0;
   for (const raw of txt.split(/\r?\n/)) {
     if (!raw.trim() || /^\s*(```|---+\s*$)/.test(raw)) continue;
+    const q = raw.match(/^\s*> ?(.*)/), last = st[st.length - 1].n;
+    if (q && last !== top) { last.note = last.note == null ? q[1] : last.note + '\n' + q[1]; continue; }
     const m = raw.match(/^(#{1,6})\s+(.*)/); let lv, t;
     if (m) { h = m[1].length; lv = h; t = m[2]; }
     else { lv = 10 + raw.match(/^\s*/)[0].replace(/\t/g, '    ').length; t = raw.trim().replace(/^([-*+]|\d+[.)])\s+/, ''); }
@@ -575,7 +703,8 @@ function exportPNG() {
     if (o.d < 2) { x.fillStyle = o.d ? COLORS[o.color][1] : '#17212b'; x.beginPath(); x.roundRect(o.x, o.y, o.w, o.h, o.d ? 8 : 12); x.fill(); }
     else { x.fillStyle = COLORS[o.color][1]; x.fillRect(o.x, o.y + o.h - 2.5, o.w, 2.5); }
     x.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; x.fillStyle = o.d < 2 ? '#fff' : '#17212b'; x.textBaseline = 'alphabetic'; x.textAlign = o.d ? 'left' : 'center';
-    lines(o.el).forEach((t, i) => x.fillText(t, o.d ? o.x + pl : o.x + o.w / 2, o.y + pt + i * lh + lh / 2 + fs * .35));
+    lines(o.el).forEach((t, i) => x.fillText(t, o.d ? o.x + pl : o.x + (o.w - (o.n.note ? 20 : 0)) / 2, o.y + pt + i * lh + lh / 2 + fs * .35));
+    if (o.n.note) { const u = o.x + o.w - (o.d ? 23 : 29), v = o.y + o.h / 2; x.beginPath(); for (const [k, w] of [[-4, 11], [0, 11], [4, 7]]) { x.moveTo(u + 1.5, v + k); x.lineTo(u + 1.5 + w, v + k); } x.strokeStyle = x.fillStyle; x.lineWidth = 1.7; x.stroke(); }
   }
   c.toBlob(bl => bl ? download(bl, 'png') : toast('O mapa é grande demais para virar imagem. Recolha alguns ramos e tente de novo.'), 'image/png');
 }
@@ -600,9 +729,11 @@ async function importFile(f) {
     const t = await f.text(), name = f.name.replace(/\.[^.]+$/, '');
     const j = /\.json$/i.test(f.name) ? JSON.parse(t) : null;
     if (j && Array.isArray(j.maps)) {
+      for (const f of cleanFolders(j.folders)) if (!store.folders.some(x => x.id === f.id)) { delete store.deleted[f.id]; f.t = Date.now(); store.folders.push(f); }
       const n = cleanMaps(j.maps).filter(m => !store.maps.some(x => x.id === m.id && JSON.stringify(strip(x.root)) === JSON.stringify(strip(m.root))));
       for (const m of n) { if (store.maps.some(x => x.id === m.id)) { m.id = uid(); m.root.text += ' (recuperado)'; } delete store.deleted[m.id]; m.t = Date.now(); store.maps.push(m); }
-      if (n.length) { open(n[0].id); queueBackup(); }
+      if (n.length) open(n[0].id); else { save(false); render(); }
+      queueBackup();
       toast(n.length ? `Mapas recuperados: ${n.length}.` : 'Todos os mapas desse arquivo já estão aqui.'); return;
     }
     newMap(j ? clean(j.root || j) : clean(fromMarkdown(t, name)));
@@ -616,7 +747,7 @@ addEventListener('drop', e => { e.preventDefault(); importFile(e.dataTransfer.fi
 // mapas.json tem sempre o estado atual; mapas-AAAA-MM-DD.json guarda o último estado de cada dia.
 const canDir = 'showDirectoryPicker' in window;
 let dir = null, bk = 'off', bkAt = '', dirty = false, bkT, running = null;
-const strip = n => [n.text, n.color ?? null, !!n.collapsed, n.children.map(strip)];
+const strip = n => [n.text, n.note || '', n.color ?? null, !!n.collapsed, n.children.map(strip)];
 function idb(mode, f) {
   return new Promise((ok, no) => {
     const q = indexedDB.open('mapa-mental', 1); q.onupgradeneeded = () => q.result.createObjectStore('kv'); q.onerror = () => no(q.error);
@@ -634,12 +765,12 @@ function setBk(s) {
   $('bkPick').hidden = !canDir;
   $('bkPick').textContent = s === 'off' ? 'Escolher pasta de backup' : s === 'ask' || s === 'error' ? 'Religar pasta' : 'Trocar de pasta';
 }
-const pack = () => JSON.stringify({ app: 'mapa-mental', version: 2, maps: store.maps, deleted: store.deleted }, null, 1);
+const pack = () => JSON.stringify({ app: 'mapa-mental', version: 3, folders: store.folders, maps: store.maps, deleted: store.deleted }, null, 1);
 function queueBackup() { dirty = true; if (!dir || bk === 'ask') return; clearTimeout(bkT); bkT = setTimeout(sync, 800); }
 async function readDisk() {
   let h; try { h = await dir.getFileHandle('mapas.json'); } catch (e) { if (e.name === 'NotFoundError') return null; throw e; }
   const txt = await (await h.getFile()).text(); if (!txt.trim()) return null;
-  try { const j = JSON.parse(txt); return { maps: cleanMaps(j.maps), deleted: j.deleted || {} }; }
+  try { const j = JSON.parse(txt); return { maps: cleanMaps(j.maps), folders: cleanFolders(j.folders), deleted: j.deleted || {} }; }
   catch (e) { await write(`mapas-ilegivel-${Date.now()}.json`, txt); return null; } // preserva antes de regravar
 }
 async function write(name, txt) { const w = await (await dir.getFileHandle(name, { create: true })).createWritable(); await w.write(txt); await w.close(); }
@@ -647,17 +778,24 @@ async function write(name, txt) { const w = await (await dir.getFileHandle(name,
 function merge(d) {
   let changed = false; const touched = new Set();
   for (const [id, t] of Object.entries(d.deleted)) store.deleted[id] = Math.max(store.deleted[id] || 0, t);
+  for (const f of d.folders) {
+    const l = store.folders.find(x => x.id === f.id);
+    if (!l) { store.folders.push(f); changed = true; } else if (f.t > l.t) { Object.assign(l, f); changed = true; }
+  }
+  store.folders = store.folders.filter(f => (store.deleted[f.id] || 0) <= f.t);
   for (const m of d.maps) {
     const l = store.maps.find(x => x.id === m.id);
     if (!l) { if ((store.deleted[m.id] || 0) < m.t) { store.maps.push(m); changed = true; } continue; }
     if (l.t === m.t) continue;
     const base = store.synced[m.id];
     if (base === m.t) continue;                              // só mudou aqui
-    if (base !== l.t && JSON.stringify(strip(l.root)) !== JSON.stringify(strip(m.root))) { // mudou nos dois
-      const keep = newEntry(l.t > m.t ? m.root : JSON.parse(JSON.stringify(l.root))); keep.root.text += ' (outra versão)'; store.maps.push(keep); changed = true;
+    const same = JSON.stringify(strip(l.root)) === JSON.stringify(strip(m.root));
+    if (same && l.t > m.t) continue;
+    if (base !== l.t && !same && JSON.stringify(strip(l.root)) !== JSON.stringify(strip(m.root))) { // mudou nos dois
+      const keep = newEntry(l.t > m.t ? m.root : JSON.parse(JSON.stringify(l.root))); keep.f = l.t > m.t ? m.f : l.f; keep.root.text += ' (outra versão)'; store.maps.push(keep); changed = true;
       if (l.t > m.t) continue;
     }
-    l.root = m.root; l.t = m.t; touched.add(l.id); changed = true;
+    l.root = m.root; l.t = m.t; l.f = m.f; touched.add(l.id); changed = true;
   }
   const alive = store.maps.filter(m => (store.deleted[m.id] || 0) <= m.t);
   if (alive.length !== store.maps.length) { store.maps = alive.length ? alive : [newEntry(N('Tema central'))]; changed = true; }
@@ -674,7 +812,8 @@ function sync() {
         if (d.maps.length && !editing) store.maps = store.maps.filter(m => m.t || d.maps.some(x => x.id === m.id));
         if (editing) save(false);
         const r = merge(d);
-        if (r.reset) { editing = null; cur(); undoS = []; redoS = []; sel = root().id; render(); home(); }
+        if (r.reset) { editing = null; cur(); undoS = []; redoS = []; if (!find(sel)) { sel = root().id; render(); home(); } }
+        render();
       }
       dirty = false; const txt = pack(), ts = store.maps.map(m => [m.id, m.t]), n = new Date();
       await write('mapas.json', txt);
@@ -700,10 +839,10 @@ $('bkAll').addEventListener('click', () => { closePops(); const a = document.cre
 $('bkOpen').addEventListener('click', () => { closePops(); $('file').click(); });
 $('bkBtn').addEventListener('click', () => { endEdit(); pop('bkPop', $('bkBtn'), true); });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { if (editing) save(); if (dirty && dir && bk !== 'ask') sync(); }
+  if (document.hidden) { flushNote(); if (editing) save(); if (dirty && dir && bk !== 'ask') sync(); }
   else if (dir && bk === 'on' && !editing) sync();
 });
-addEventListener('beforeunload', e => { if (editing) endEdit(); if (dir && dirty && bk !== 'ask') { sync(); e.preventDefault(); } });
+addEventListener('beforeunload', e => { endEdit(); if (dir && dirty && bk !== 'ask') { sync(); e.preventDefault(); } });
 async function startBackup() {
   setBk('off'); navigator.storage?.persist?.().catch(() => {});
   if (!canDir) return;
