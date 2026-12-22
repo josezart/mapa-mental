@@ -92,6 +92,12 @@ button:disabled{opacity:.38;cursor:default}
 #bkBtn i{display:inline-block;width:10px;height:10px;border-radius:5px;margin-right:8px;background:#c77700}
 #bkBtn[data-s=on] i{background:#2c8a55}#bkBtn[data-s=busy] i{background:var(--muted)}#bkBtn[data-s=error] i{background:#d03434}
 #bkPop{width:310px}#bkPop p{margin:6px 11px 8px;color:var(--muted)}
+#bkPop h3{margin:8px 11px 0;font-size:14px}
+#bkBtn[data-s=wait] i{background:#c77700}
+#ghDlg label{display:block;font-weight:600;margin-bottom:12px}
+#ghDlg input{display:block;width:100%;margin-top:4px;padding:9px 11px;font-size:16px;font-weight:400;border:1px solid var(--line);border-radius:7px;background:var(--bg)}
+#ghFail{color:light-dark(#b3261e,#ff9d94)}#ghFail:empty{display:none}
+#ghGo{background:var(--root)!important;color:var(--root-ink)}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom));z-index:8;background:var(--root);color:var(--root-ink);
   border-radius:9px;padding:6px 8px 6px 15px;display:flex;align-items:center;gap:8px;max-width:calc(100vw - 24px)}
 #toast button{text-decoration:underline;font-weight:650}
@@ -109,6 +115,7 @@ dialog button{background:var(--hover)}
   #toast{bottom:calc(130px + env(safe-area-inset-bottom))}
   #tools{justify-content:flex-start}
   #tools button{padding:7px 8px}
+  #zOut,#zIn,#zoomPct{display:none}
   #lib{right:12px;width:auto}
   #note{left:8px;right:8px;width:auto;top:auto;bottom:calc(8px + env(safe-area-inset-bottom));height:52vh;z-index:7}
 }
@@ -158,8 +165,12 @@ dialog button{background:var(--hover)}
   <button data-x="help">Atalhos e ajuda</button>
 </div>
 <div class="pop" id="bkPop" hidden>
-  <p id="bkMsg"></p>
-  <button id="bkPick"></button>
+  <h3>GitHub, em todos os aparelhos</h3><p id="ghMsg"></p>
+  <button id="ghNow">Sincronizar agora</button>
+  <button id="ghSet"></button>
+  <button id="ghOff">Desligar neste aparelho</button><hr>
+  <h3>Pasta neste computador</h3><p id="bkMsg"></p>
+  <button id="bkPick"></button><hr>
   <button id="bkAll">Baixar todos os mapas (JSON)</button>
   <button id="bkOpen">Recuperar de um arquivo</button>
 </div>
@@ -167,6 +178,14 @@ dialog button{background:var(--hover)}
 <div id="ghost" hidden></div>
 <div id="toast" role="status" hidden><span></span><button></button></div>
 <input type="file" id="file" accept=".json,.md,.markdown,.txt" hidden>
+<dialog id="ghDlg"><form id="ghForm">
+  <h2>Sincronizar pelo GitHub</h2>
+  <p>Use um repositório privado só para os mapas e um token com acesso apenas a ele. O token fica gravado neste navegador, então conecte só aparelhos seus.</p>
+  <label>Repositório privado<input id="ghRepo" required autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="usuario/mapa-mental-dados"></label>
+  <label>Token<input id="ghTok" type="password" required autocomplete="off" placeholder="github_pat_…"></label>
+  <p id="ghFail" role="alert"></p>
+  <div class="acts"><button type="button" id="ghCancel">Cancelar</button><button id="ghGo">Conectar</button></div>
+</form></dialog>
 <dialog id="help">
   <h2>Atalhos</h2>
   <dl>
@@ -182,7 +201,7 @@ dialog button{background:var(--hover)}
     <dt>Ctrl+Z / Ctrl+Y</dt><dd>Desfazer / refazer</dd>
     <dt>Arrastar ideia</dt><dd>Soltar sobre outra para mover o ramo</dd>
   </dl>
-  <p>Cada mudança é gravada neste navegador e, com a pasta de backup ligada, também em arquivos no seu computador.</p>
+  <p>Cada mudança é gravada neste navegador e, se você ligar, também no seu GitHub privado e em uma pasta do computador.</p>
   <form method="dialog"><button>Fechar</button></form>
 </dialog>
 
@@ -217,6 +236,7 @@ function clean(n, depth = 0, seen = new Set()) {
   return o;
 }
 let store, storageOk = true;
+const later = t => Math.max(Date.now(), (t || 0) + 1);
 const newEntry = r => ({ id: uid(), t: Date.now(), root: r });
 const cleanMaps = a => a.map(m => ({ id: String(m.id || uid()), t: Number(m.t) || 0, root: clean(m.root), ...(m.f ? { f: String(m.f) } : {}) }));
 const cleanFolders = a => (Array.isArray(a) ? a : []).map(f => ({ id: String(f.id), t: Number(f.t) || 0, name: String(f.name || 'Pasta').slice(0, 80) }));
@@ -224,17 +244,17 @@ function load() {
   const raw = localStorage.getItem(KEY);
   if (raw) try {
     const s = JSON.parse(raw), maps = cleanMaps(s.maps);
-    if (maps.length) { store = { maps, active: s.active, deleted: s.deleted || {}, synced: s.synced || {}, folders: cleanFolders(s.folders), closed: s.closed || {} }; return; }
+    if (maps.length) { store = { maps, active: s.active, deleted: s.deleted || {}, synced: s.synced || {}, ghBase: s.ghBase || {}, folders: cleanFolders(s.folders), closed: s.closed || {} }; return; }
   } catch (e) {
     // Nunca descarta dados ilegíveis: guarda o original antes de recomeçar.
     localStorage.setItem(KEY + '.ilegivel-' + Date.now(), raw);
     setTimeout(() => toast('Os dados deste navegador estavam ilegíveis. O original foi preservado; recupere os mapas pela pasta de backup.'), 500);
   }
   const m = newEntry(sample()); m.t = 0;
-  store = { maps: [m], active: m.id, deleted: {}, synced: {}, folders: [], closed: {} };
+  store = { maps: [m], active: m.id, deleted: {}, synced: {}, ghBase: {}, folders: [], closed: {} };
 }
 function save(touch = true) {
-  if (touch) cur().t = Date.now();
+  if (touch) cur().t = later(cur().t);
   try { localStorage.setItem(KEY, JSON.stringify(store)); storageOk = true; }
   catch (e) { if (storageOk) toast('Este navegador não conseguiu gravar. Baixe uma cópia em Backup.'); storageOk = false; }
   if (touch) queueBackup();
@@ -474,7 +494,7 @@ stage.addEventListener('scroll', () => { stage.scrollTop = stage.scrollLeft = 0;
 
 /* ---------- teclado ---------- */
 addEventListener('keydown', e => {
-  if ($('help').open) return;
+  if (document.querySelector('dialog[open]')) return;
   const mod = e.ctrlKey || e.metaKey, k = e.key;
   if (e.target.matches('textarea,input')) { if (k === 'Escape' && e.target === $('noteTxt')) { e.preventDefault(); closeNote(); } return; }
   if (k === 'Escape' && closePops()) return;
@@ -576,16 +596,16 @@ const mk = (tag, cls, txt, f) => { const e = document.createElement(tag); if (cl
 function toggleLib(show = $('lib').hidden) { endEdit(); closePops(); naming = null; $('lib').hidden = !show; $('mapsBtn').setAttribute('aria-expanded', show); if (show && small()) closeNote(); render(); }
 function saveLib() { save(false); queueBackup(); render(); }
 function removeMap(m) {
-  const i = store.maps.indexOf(m), act = store.active; closePops(); endEdit(); store.maps.splice(i, 1); store.deleted[m.id] = Date.now();
+  const i = store.maps.indexOf(m), act = store.active; closePops(); endEdit(); store.maps.splice(i, 1); store.deleted[m.id] = later(m.t);
   if (!store.maps.length) store.maps.push(newEntry(N('Tema central')));
   if (act === m.id) open(store.maps[Math.max(0, i - 1)].id);
   saveLib();
-  toast(`“${title(m).slice(0, 40)}” excluído.`, 'Desfazer', () => { delete store.deleted[m.id]; m.t = Date.now(); store.maps.splice(i, 0, m); open(m.id); queueBackup(); });
+  toast(`“${title(m).slice(0, 40)}” excluído.`, 'Desfazer', () => { delete store.deleted[m.id]; m.t = later(later(m.t)); store.maps.splice(i, 0, m); open(m.id); queueBackup(); });
 }
-function moveMap(m, f) { closePops(); if ((m.f || '') === (f || '')) return; if (f) m.f = f; else delete m.f; m.t = Date.now(); if (f) delete store.closed[f]; saveLib(); }
+function moveMap(m, f) { closePops(); if ((m.f || '') === (f || '')) return; if (f) m.f = f; else delete m.f; m.t = later(m.t); if (f) delete store.closed[f]; saveLib(); }
 function removeFolder(f) {
-  closePops(); const inside = store.maps.filter(m => m.f === f.id); store.folders.splice(store.folders.indexOf(f), 1); store.deleted[f.id] = Date.now(); saveLib();
-  toast(`Pasta “${f.name.slice(0, 40)}” excluída.${inside.length ? ' Os mapas dela foram mantidos.' : ''}`, 'Desfazer', () => { delete store.deleted[f.id]; f.t = Date.now(); store.folders.push(f); saveLib(); });
+  closePops(); const inside = store.maps.filter(m => m.f === f.id); store.folders.splice(store.folders.indexOf(f), 1); store.deleted[f.id] = later(f.t); saveLib();
+  toast(`Pasta “${f.name.slice(0, 40)}” excluída.${inside.length ? ' Os mapas dela foram mantidos.' : ''}`, 'Desfazer', () => { delete store.deleted[f.id]; f.t = later(later(f.t)); store.folders.push(f); saveLib(); });
 }
 function menu(btn, items) {
   const p = $('menuPop'); p.replaceChildren(...items.map(i => i === '-' ? mk('hr') : typeof i === 'string' ? mk('p', '', i) : mk('button', '', i[0], i[1])));
@@ -595,7 +615,7 @@ function nameInput(f) {
   const i = mk('input', 'name'); i.value = f ? f.name : ''; i.placeholder = 'Nome da pasta'; i.maxLength = 80; i.setAttribute('aria-label', 'Nome da pasta');
   const done = ok => {
     if (!naming) return; naming = null; const v = i.value.trim();
-    if (ok && v) { if (f) { f.name = v; f.t = Date.now(); } else store.folders.push({ id: uid(), t: Date.now(), name: v }); saveLib(); } else render();
+    if (ok && v) { if (f) { f.name = v; f.t = later(f.t); } else store.folders.push({ id: uid(), t: Date.now(), name: v }); saveLib(); } else render();
   };
   i.onkeydown = e => { if (e.key === 'Enter') done(true); else if (e.key === 'Escape') done(false); }; i.onblur = () => done(true);
   setTimeout(() => { i.focus(); i.select(); }); return i;
@@ -730,11 +750,18 @@ async function importFile(f) {
     const j = /\.json$/i.test(f.name) ? JSON.parse(t) : null;
     if (j && Array.isArray(j.maps)) {
       for (const f of cleanFolders(j.folders)) if (!store.folders.some(x => x.id === f.id)) { delete store.deleted[f.id]; f.t = Date.now(); store.folders.push(f); }
-      const n = cleanMaps(j.maps).filter(m => !store.maps.some(x => x.id === m.id && JSON.stringify(strip(x.root)) === JSON.stringify(strip(m.root))));
-      for (const m of n) { if (store.maps.some(x => x.id === m.id)) { m.id = uid(); m.root.text += ' (recuperado)'; } delete store.deleted[m.id]; m.t = Date.now(); store.maps.push(m); }
+      const same = (x, m) => JSON.stringify(strip(x.root)) === JSON.stringify(strip(m.root)), n = []; let upd = 0;
+      for (const m of cleanMaps(j.maps)) {
+        const l = store.maps.find(x => x.id === m.id);
+        if (l && same(l, m)) continue;
+        if (l && m.t > l.t && (store.synced[m.id] === l.t || store.ghBase[m.id] === l.t)) { l.root = m.root; l.t = m.t; l.f = m.f; upd++; continue; }
+        if (l) { m.id = uid(); m.root.text += ' (recuperado)'; }
+        delete store.deleted[m.id]; m.t = Date.now(); store.maps.push(m); n.push(m);
+      }
+      if (upd) { undoS = []; redoS = []; if (!find(sel)) sel = root().id; }
       if (n.length) open(n[0].id); else { save(false); render(); }
       queueBackup();
-      toast(n.length ? `Mapas recuperados: ${n.length}.` : 'Todos os mapas desse arquivo já estão aqui.'); return;
+      toast(n.length + upd ? `Mapas recuperados: ${n.length + upd}.` : 'Todos os mapas desse arquivo já estão aqui.'); return;
     }
     newMap(j ? clean(j.root || j) : clean(fromMarkdown(t, name)));
   } catch (e) { toast(`Não consegui abrir “${f.name}”. Use um JSON salvo por este app ou uma lista em Markdown ou TXT.`); }
@@ -754,19 +781,25 @@ function idb(mode, f) {
     q.onsuccess = () => { const t = q.result.transaction('kv', mode), x = f(t.objectStore('kv')); t.oncomplete = () => { q.result.close(); ok(x.result); }; t.onerror = () => no(t.error); };
   });
 }
-function setBk(s) {
-  bk = s; const b = $('bkBtn'); b.dataset.s = s;
-  b.lastChild.textContent = { off: 'Sem backup', ask: 'Religar backup', busy: 'Gravando…', on: 'Backup ' + bkAt, error: 'Backup falhou' }[s];
-  $('bkMsg').textContent = !canDir ? 'Este navegador não grava em pastas. Use Chrome ou Edge no computador, ou baixe uma cópia com frequência.' : {
-    off: 'Os mapas estão só neste navegador. Escolha uma pasta e cada mudança será gravada nela também.',
-    ask: `O navegador precisa da sua permissão para voltar a gravar na pasta “${dir?.name}”.`,
-    busy: 'Gravando na pasta…', on: `Gravado às ${bkAt} na pasta “${dir?.name}”, com uma cópia por dia.`,
-    error: `Não consegui gravar na pasta “${dir?.name}”. Verifique se ela ainda existe ou escolha outra.` }[s];
+function setBk(s) { bk = s; status(); }
+function status() {
+  const b = $('bkBtn'), on = [...(dir ? [bk] : []), ...(gh ? [ghS] : [])], s = ['error', 'ask', 'wait', 'busy', 'on'].find(x => on.includes(x)) || 'off';
+  b.dataset.s = s;
+  b.lastChild.textContent = { off: 'Sem backup', ask: 'Religar backup', wait: 'Sem conexão', busy: 'Gravando…', on: (gh ? 'Sincronizado ' : 'Backup ') + (gh ? ghAt : bkAt), error: dir && bk === 'error' ? 'Backup falhou' : 'Sincronização falhou' }[s];
+  $('bkMsg').textContent = !canDir ? 'Este navegador não grava em pastas.' : {
+    off: 'Desligada. Escolha uma pasta e cada mudança será gravada nela também.',
+    ask: `O navegador precisa da sua permissão para voltar a gravar em “${dir?.name}”.`,
+    busy: 'Gravando na pasta…', on: `Gravado às ${bkAt} em “${dir?.name}”, com uma cópia por dia.`,
+    error: `Não consegui gravar em “${dir?.name}”. Verifique se a pasta ainda existe ou escolha outra.` }[bk];
   $('bkPick').hidden = !canDir;
-  $('bkPick').textContent = s === 'off' ? 'Escolher pasta de backup' : s === 'ask' || s === 'error' ? 'Religar pasta' : 'Trocar de pasta';
+  $('bkPick').textContent = bk === 'off' ? 'Escolher pasta de backup' : bk === 'ask' || bk === 'error' ? 'Religar pasta' : 'Trocar de pasta';
+  $('ghMsg').textContent = !gh ? 'Desligado. Veja e edite os mesmos mapas no celular e em outros computadores.' : {
+    busy: `Sincronizando com ${gh.repo}…`, on: `Sincronizado às ${ghAt} com ${gh.repo}.`, wait: 'Sem conexão. As mudanças estão neste aparelho e serão enviadas quando a internet voltar.', error: ghErr }[ghS];
+  $('ghSet').textContent = gh ? 'Trocar repositório ou token' : 'Conectar ao GitHub';
+  $('ghNow').hidden = $('ghOff').hidden = !gh;
 }
 const pack = () => JSON.stringify({ app: 'mapa-mental', version: 3, folders: store.folders, maps: store.maps, deleted: store.deleted }, null, 1);
-function queueBackup() { dirty = true; if (!dir || bk === 'ask') return; clearTimeout(bkT); bkT = setTimeout(sync, 800); }
+function queueBackup() { queueGh(); dirty = true; if (!dir || bk === 'ask') return; clearTimeout(bkT); bkT = setTimeout(sync, 800); }
 async function readDisk() {
   let h; try { h = await dir.getFileHandle('mapas.json'); } catch (e) { if (e.name === 'NotFoundError') return null; throw e; }
   const txt = await (await h.getFile()).text(); if (!txt.trim()) return null;
@@ -775,7 +808,7 @@ async function readDisk() {
 }
 async function write(name, txt) { const w = await (await dir.getFileHandle(name, { create: true })).createWritable(); await w.write(txt); await w.close(); }
 // Junta o que está na pasta (talvez vindo de outro computador) sem descartar nenhuma versão.
-function merge(d) {
+function merge(d, bases) {
   let changed = false; const touched = new Set();
   for (const [id, t] of Object.entries(d.deleted)) store.deleted[id] = Math.max(store.deleted[id] || 0, t);
   for (const f of d.folders) {
@@ -787,7 +820,7 @@ function merge(d) {
     const l = store.maps.find(x => x.id === m.id);
     if (!l) { if ((store.deleted[m.id] || 0) < m.t) { store.maps.push(m); changed = true; } continue; }
     if (l.t === m.t) continue;
-    const base = store.synced[m.id];
+    const base = bases[m.id];
     if (base === m.t) continue;                              // só mudou aqui
     const same = JSON.stringify(strip(l.root)) === JSON.stringify(strip(m.root));
     if (same && l.t > m.t) continue;
@@ -801,6 +834,18 @@ function merge(d) {
   if (alive.length !== store.maps.length) { store.maps = alive.length ? alive : [newEntry(N('Tema central'))]; changed = true; }
   return { changed, reset: touched.has(store.active) || !store.maps.some(m => m.id === store.active) };
 }
+function absorb(d, bases) {
+  // Exemplo intocado não precisa ocupar lugar ao lado dos mapas de verdade.
+  const n = store.maps.length;
+  if (d.maps.length && !editing) store.maps = store.maps.filter(m => m.t || d.maps.some(x => x.id === m.id));
+  const m = merge(d, bases), changed = m.changed || n !== store.maps.length;
+  if (m.reset || !store.maps.some(x => x.id === store.active)) {
+    if (editing) { els.get(editing.id)?.removeAttribute('contenteditable'); editing = null; }
+    cur(); undoS = []; redoS = []; if (!find(sel)) { sel = root().id; render(); home(); }
+  }
+  if (changed) { save(false); render(); }
+  return changed;
+}
 function sync() {
   clearTimeout(bkT);
   return running = (running || Promise.resolve()).then(async () => {
@@ -808,12 +853,7 @@ function sync() {
     try {
       setBk('busy'); const d = await readDisk();
       if (d) {
-        // Exemplo intocado não precisa ocupar lugar ao lado dos mapas de verdade.
-        if (d.maps.length && !editing) store.maps = store.maps.filter(m => m.t || d.maps.some(x => x.id === m.id));
-        if (editing) save(false);
-        const r = merge(d);
-        if (r.reset) { editing = null; cur(); undoS = []; redoS = []; if (!find(sel)) { sel = root().id; render(); home(); } }
-        render();
+        if (absorb(d, store.synced)) queueGh();
       }
       dirty = false; const txt = pack(), ts = store.maps.map(m => [m.id, m.t]), n = new Date();
       await write('mapas.json', txt);
@@ -839,12 +879,83 @@ $('bkAll').addEventListener('click', () => { closePops(); const a = document.cre
 $('bkOpen').addEventListener('click', () => { closePops(); $('file').click(); });
 $('bkBtn').addEventListener('click', () => { endEdit(); pop('bkPop', $('bkBtn'), true); });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { flushNote(); if (editing) save(); if (dirty && dir && bk !== 'ask') sync(); }
-  else if (dir && bk === 'on' && !editing) sync();
+  if (document.hidden) { flushNote(); if (editing) save(); if (dirty && dir && bk !== 'ask') sync(); if (ghDirty) ghSync(); }
+  else { if (dir && bk === 'on' && !editing) sync(); if (idle()) ghSync(); }
 });
-addEventListener('beforeunload', e => { endEdit(); if (dir && dirty && bk !== 'ask') { sync(); e.preventDefault(); } });
+addEventListener('beforeunload', e => { endEdit(); if (dir && dirty && bk !== 'ask') { sync(); e.preventDefault(); } if (gh && ghDirty && navigator.onLine) { ghSync(); e.preventDefault(); } });
+
+/* ---------- sincronização por repositório privado do GitHub ---------- */
+const GHKEY = 'mapa-mental.github';
+let gh = null, ghS = 'busy', ghAt = '', ghErr = '', ghDirty = false, ghT, ghRun = null, ghSha = null;
+try { gh = JSON.parse(localStorage.getItem(GHKEY)); } catch (e) { /* sem conexão gravada */ }
+const setGh = s => { ghS = s; status(); };
+class GhError extends Error { constructor(m, code) { super(m); this.code = code; } }
+async function api(path, opt = {}, c = gh) {
+  let q;
+  try { q = await fetch(`https://api.github.com/repos/${c.repo}${path}`, { cache: 'no-store', ...opt, headers: { Authorization: 'Bearer ' + c.token, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' } }); }
+  catch (e) { throw new GhError('Sem conexão com o GitHub.', 0); }
+  if (q.ok) return q.json();
+  throw new GhError(q.status === 401 ? 'O GitHub recusou o token. Ele pode ter expirado: crie outro e conecte de novo.'
+    : q.status === 403 ? 'O token não tem permissão de escrita (Contents: Read and write) ou o limite de uso do GitHub foi atingido.'
+    : q.status === 404 ? 'Repositório não encontrado. Confira o nome e se o token inclui esse repositório.'
+    : `O GitHub respondeu com o erro ${q.status}. Vou tentar de novo.`, q.status);
+}
+const b64 = t => { const u = new TextEncoder().encode(t); let o = ''; for (let i = 0; i < u.length; i += 32768) o += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(o); };
+const unb64 = t => new TextDecoder().decode(Uint8Array.from(atob(t.replace(/\s/g, '')), c => c.charCodeAt(0)));
+// Identifica o estado sem depender da ordem, para dois aparelhos não regravarem um ao outro.
+const sig = o => JSON.stringify([o.maps, o.folders].map(a => a.map(x => x.id + ':' + x.t).sort()).concat([Object.entries(o.deleted).map(x => x.join(':')).sort()]));
+async function readGh() {
+  let f; try { f = await api('/contents/mapas.json'); } catch (e) { if (e.code === 404) { ghSha = null; return null; } throw e; }
+  ghSha = f.sha; const txt = unb64(f.content || (await api('/git/blobs/' + f.sha)).content); // acima de 1 MB o conteúdo vem à parte
+  try { const j = JSON.parse(txt); return { maps: cleanMaps(j.maps), folders: cleanFolders(j.folders), deleted: j.deleted || {} }; }
+  catch (e) { throw new GhError('O arquivo mapas.json do repositório está ilegível. Nada foi alterado; recupere uma versão anterior pelo histórico do GitHub.', -1); }
+}
+function queueGh() { if (!gh) return; ghDirty = true; clearTimeout(ghT); ghT = setTimeout(ghSync, 3000); }
+function ghSync() {
+  clearTimeout(ghT); if (!gh) return Promise.resolve();
+  if (ghRun) { ghDirty = true; return ghRun; }
+  ghRun = (async () => {
+    const c = gh;
+    try {
+      setGh('busy');
+      for (let i = 0; ; i++) {
+        const d = await readGh(); if (gh !== c) return;
+        if (d && absorb(d, store.ghBase)) { dirty = true; if (dir && bk !== 'ask') { clearTimeout(bkT); bkT = setTimeout(sync, 800); } }
+        ghDirty = false; const txt = pack(), ts = store.maps.map(m => [m.id, m.t]);
+        if (!d || sig(d) !== sig(store)) {
+          try { await api('/contents/mapas.json', { method: 'PUT', body: JSON.stringify({ message: 'Atualiza mapas', content: b64(txt), ...(ghSha ? { sha: ghSha } : {}) }) }); }
+          catch (e) { ghDirty = true; if ((e.code === 409 || e.code === 422) && i < 4) continue; throw e; } // outro aparelho gravou antes: junta de novo
+        }
+        store.ghBase = Object.fromEntries(ts); save(false); break;
+      }
+      ghAt = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); setGh('on');
+    } catch (e) { ghDirty = true; ghErr = e.message; setGh(e.code === 0 ? 'wait' : 'error'); }
+  })().finally(() => { ghRun = null; if (ghDirty && ghS === 'on') ghT = setTimeout(ghSync, 3000); });
+  return ghRun;
+}
+const idle = () => !document.hidden && !editing && document.activeElement !== $('noteTxt');
+setInterval(() => { if (gh && (ghDirty || idle())) ghSync(); }, 45000);
+addEventListener('online', () => ghSync());
+$('ghSet').addEventListener('click', () => { closePops(); $('ghRepo').value = gh?.repo || ''; $('ghTok').value = ''; $('ghFail').textContent = ''; $('ghDlg').showModal(); });
+$('ghNow').addEventListener('click', () => { closePops(); ghSync(); });
+$('ghOff').addEventListener('click', () => { closePops(); gh = null; localStorage.removeItem(GHKEY); store.ghBase = {}; save(false); status(); toast('Sincronização desligada neste aparelho. Os mapas continuam aqui e no GitHub.'); });
+$('ghCancel').addEventListener('click', () => $('ghDlg').close());
+$('ghForm').addEventListener('submit', async e => {
+  e.preventDefault(); const go = $('ghGo'), fail = $('ghFail');
+  const c = { repo: $('ghRepo').value.trim().replace(/^https?:\/\/github\.com\//, '').replace(/(\.git)?\/*$/, ''), token: $('ghTok').value.trim() };
+  if (!/^[\w.-]+\/[\w.-]+$/.test(c.repo)) { fail.textContent = 'Escreva o repositório como usuario/nome.'; return; }
+  go.disabled = true; fail.textContent = '';
+  try {
+    if (!(await api('', {}, c)).private) throw new GhError('Esse repositório é público e qualquer pessoa leria seus mapas. Use um repositório privado.');
+    if (ghRun) await ghRun;
+    store.ghBase = {}; gh = c; await ghSync();
+    if (ghS !== 'on') { const m = ghErr; gh = null; status(); throw new GhError(m); }
+    localStorage.setItem(GHKEY, JSON.stringify(c)); $('ghTok').value = ''; $('ghDlg').close(); toast('Sincronização ligada neste aparelho.');
+  } catch (x) { fail.textContent = x.message; }
+  go.disabled = false;
+});
 async function startBackup() {
-  setBk('off'); navigator.storage?.persist?.().catch(() => {});
+  setBk('off'); ghSync(); navigator.storage?.persist?.().catch(() => {});
   if (!canDir) return;
   try {
     dir = await idb('readonly', s => s.get('dir')) || null; if (!dir) return;

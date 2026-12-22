@@ -38,13 +38,22 @@ Para usar pela internet, ative o GitHub Pages: **Settings › Pages › Deploy f
 
 ## Onde ficam os dados
 
-Cada mudança é gravada em dois lugares:
+Cada mudança é gravada nestes lugares:
 
 1. **No navegador**, sempre.
 2. **Em uma pasta do seu computador**, depois de clicar em **Sem backup › Escolher pasta de backup** (Chrome ou Edge no computador). O arquivo `mapas.json` tem o estado atual e `mapas-AAAA-MM-DD.json` guarda uma cópia por dia.
+3. **Em um repositório privado do GitHub**, se você ligar a sincronização. É o que permite ver os mesmos mapas no celular e em outros computadores.
 
 Se a pasta for sincronizada (Google Drive, OneDrive), os mapas também ficam na nuvem e podem ser abertos em outro computador ligado à mesma pasta. Se um mapa mudar nos dois, as duas versões são mantidas.
 
-Em outros navegadores e no celular, use **Baixar todos os mapas (JSON)**. Para restaurar, use **Recuperar de um arquivo**.
+Sem sincronização, em outros navegadores e no celular, use **Baixar todos os mapas (JSON)**. Para restaurar, use **Recuperar de um arquivo**.
 
 Os mapas nunca são enviados a este repositório.
+
+## Sincronizar entre aparelhos
+
+1. Crie um repositório **privado** só para os dados, por exemplo `mapa-mental-dados`.
+2. Crie um *fine-grained personal access token* com acesso apenas a ele e permissão **Contents: Read and write**.
+3. Em cada aparelho, abra o app, clique no indicador de backup e em **Conectar ao GitHub**.
+
+O app recusa repositórios públicos. O token fica gravado no navegador; se perder um aparelho, revogue o token no GitHub. Cada gravação vira um commit, então o histórico guarda as versões anteriores.
