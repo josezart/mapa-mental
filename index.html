@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mapa Mental</title>
+<style>
+:root{
+  color-scheme:light;
+  --bg:#e9edf1; --dot:#cbd3db; --panel:#fff; --ink:#17212b; --muted:#566371;
+  --line:#d3dae1; --hover:#eef2f5; --root:#17212b; --root-ink:#fff; --focus:#1769c2; --lift:0%;
+}
+@media (prefers-color-scheme:dark){:root{
+  color-scheme:dark;
+  --bg:#12171d; --dot:#28313b; --panel:#1c242d; --ink:#e8edf2; --muted:#9aa8b6;
+  --line:#323d49; --hover:#28323d; --root:#e8edf2; --root-ink:#12171d; --focus:#6db0f7; --lift:42%;
+}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;overflow:hidden}
+body{font:15px/1.4 "Avenir Next","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;color:var(--ink);background:var(--bg)}
+button,input{font:inherit;color:inherit}
+button{border:0;background:none;border-radius:7px;padding:7px 11px;cursor:pointer;white-space:nowrap;min-height:36px}
+button:hover:not(:disabled){background:var(--hover)}
+button:disabled{opacity:.38;cursor:default}
+:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+#stage{position:fixed;inset:0;touch-action:none;cursor:grab;outline:none;overflow:hidden;
+  background-image:radial-gradient(var(--dot) 1.2px,transparent 1.3px);background-size:26px 26px}
+#stage.pan{cursor:grabbing}
+#world{position:absolute;left:0;top:0;transform-origin:0 0}
+#links{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none}
+#links path{fill:none;stroke-linecap:round}
+.node{position:absolute;left:0;top:0;width:max-content;max-width:270px;min-width:34px;white-space:pre-wrap;overflow-wrap:anywhere;
+  cursor:pointer;user-select:none;-webkit-user-select:none;--c:#456;--v:color-mix(in srgb,var(--c),white var(--lift));transition:transform .18s ease-out}
+.node.d0{background:var(--root);color:var(--root-ink);font-size:21px;font-weight:650;line-height:1.25;padding:14px 22px;border-radius:12px;text-align:center}
+.node.d1{background:var(--c);color:#fff;font-weight:600;padding:8px 14px;border-radius:8px}
+.node.dn{padding:5px 8px 6px;border-bottom:2.5px solid var(--v);border-radius:5px 5px 0 0}
+.node.dn:hover{background:var(--panel)}
+.node.sel{outline:2.5px solid var(--focus);outline-offset:3px}
+.node.dn.sel{background:var(--panel)}
+.node.editing{cursor:text;user-select:text;-webkit-user-select:text;transition:none;z-index:3}
+.node.drop{outline:3px dashed var(--focus);outline-offset:4px}
+.node.dragging{opacity:.35}
+.fold{position:absolute;left:0;top:0;width:22px;height:22px;min-height:0;padding:0;border-radius:11px;font-size:12px;font-weight:650;line-height:18px;
+  background:var(--panel);border:2px solid var(--v);--c:#456;--v:color-mix(in srgb,var(--c),white var(--lift));transition:transform .18s ease-out}
+.fold::after{content:"";position:absolute;inset:-7px}
+#ghost{position:fixed;z-index:9;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 12px;max-width:240px;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;box-shadow:0 6px 18px #0003}
+.bar{position:fixed;display:flex;align-items:center;gap:2px;background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:4px;z-index:5}
+#top{left:calc(12px + env(safe-area-inset-left));top:calc(12px + env(safe-area-inset-top));max-width:calc(100vw - 24px)}
+#mapsBtn{font-weight:650;max-width:min(240px,40vw);overflow:hidden;text-overflow:ellipsis}
+#mapsBtn::after{content:"";display:inline-block;margin:0 0 3px 8px;border:solid currentColor;border-width:0 1.8px 1.8px 0;padding:2.4px;transform:rotate(45deg)}
+#tools{left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));max-width:calc(100vw - 16px);overflow-x:auto;scrollbar-width:none}
+#zoom{right:calc(12px + env(safe-area-inset-right));top:calc(12px + env(safe-area-inset-top))}
+#zoomPct{min-width:56px;text-align:center;font-variant-numeric:tabular-nums;color:var(--muted)}
+.sep{width:1px;align-self:stretch;margin:5px 3px;background:var(--line);flex:none}
+.pop{position:fixed;z-index:7;background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:6px;box-shadow:0 10px 28px #0002;max-width:calc(100vw - 24px);max-height:70vh;overflow:auto}
+.pop>button,.row>button:first-child{display:block;width:100%;text-align:left}
+.row{display:flex;align-items:center}
+.row>button:first-child{overflow:hidden;text-overflow:ellipsis;width:230px}
+.row .on{font-weight:650}
+.row .rm{color:var(--muted);font-size:13px}
+.pop hr{border:0;border-top:1px solid var(--line);margin:5px 4px}
+#colors{display:grid;grid-template-columns:repeat(4,40px);gap:4px}
+#colors button{width:40px;height:40px;padding:0;background:var(--c);border:4px solid var(--panel);border-radius:12px}
+#colors button[aria-pressed=true]{box-shadow:0 0 0 2px var(--focus)}
+#bk{left:calc(12px + env(safe-area-inset-left));bottom:calc(14px + env(safe-area-inset-bottom))}
+#bkBtn i{display:inline-block;width:10px;height:10px;border-radius:5px;margin-right:8px;background:#c77700}
+#bkBtn[data-s=on] i{background:#2c8a55}#bkBtn[data-s=busy] i{background:var(--muted)}#bkBtn[data-s=error] i{background:#d03434}
+#bkPop{width:310px}#bkPop p{margin:6px 11px 8px;color:var(--muted)}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom));z-index:8;background:var(--root);color:var(--root-ink);
+  border-radius:9px;padding:6px 8px 6px 15px;display:flex;align-items:center;gap:8px;max-width:calc(100vw - 24px)}
+#toast button{text-decoration:underline;font-weight:650}
+#toast button:hover{background:none}
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);padding:22px 24px;max-width:min(460px,calc(100vw - 24px))}
+dialog::backdrop{background:#0006}
+dialog h2{margin:0 0 12px;font-size:19px}
+dialog dl{display:grid;grid-template-columns:auto 1fr;gap:7px 18px;margin:0 0 14px}
+dialog dt{font-weight:650}dialog dd{margin:0;color:var(--muted)}
+dialog p{color:var(--muted);margin:0 0 14px}
+dialog button{background:var(--hover)}
+@media (max-width:720px){
+  #bk{left:8px;bottom:calc(74px + env(safe-area-inset-bottom))}
+  #zoom{top:auto;right:8px;bottom:calc(74px + env(safe-area-inset-bottom))}
+  #toast{bottom:calc(130px + env(safe-area-inset-bottom))}
+  #tools{justify-content:flex-start}
+  #tools button{padding:7px 9px}
+}
+@media (prefers-reduced-motion:reduce){.node,.fold{transition:none}}
+</style>
+</head>
+<body>
+<main id="stage" tabindex="0" aria-label="Mapa mental. Use as setas para navegar entre as ideias.">
+  <div id="world"><svg id="links" aria-hidden="true"></svg></div>
+</main>
+
+<div class="bar" id="top">
+  <button id="mapsBtn" aria-haspopup="true"></button><span class="sep"></span>
+  <button id="undo" title="Ctrl+Z">Desfazer</button>
+  <button id="redo" title="Ctrl+Y">Refazer</button><span class="sep"></span>
+  <button id="fileBtn" aria-haspopup="true">Arquivo</button>
+</div>
+<div class="bar" id="zoom">
+  <button id="zOut" aria-label="Diminuir zoom">−</button><span id="zoomPct"></span>
+  <button id="zIn" aria-label="Aumentar zoom">+</button><button id="fit" title="Ctrl+0">Enquadrar</button>
+</div>
+<div class="bar" id="bk"><button id="bkBtn" aria-haspopup="true"><i></i><span></span></button></div>
+<div class="bar" id="tools">
+  <button id="child" title="Tab">+ Subideia</button>
+  <button id="sib" title="Enter">+ Ao lado</button><span class="sep"></span>
+  <button id="edit" title="F2">Editar</button>
+  <button id="color" aria-haspopup="true">Cor</button>
+  <button id="del" title="Delete">Excluir</button>
+</div>
+
+<div class="pop" id="mapsPop" hidden></div>
+<div class="pop" id="filePop" hidden>
+  <button data-x="png">Exportar imagem (PNG)</button>
+  <button data-x="md">Exportar texto (Markdown)</button>
+  <button data-x="json">Salvar cópia (JSON)</button><hr>
+  <button data-x="imp">Abrir JSON, Markdown ou TXT</button><hr>
+  <button data-x="help">Atalhos e ajuda</button>
+</div>
+<div class="pop" id="bkPop" hidden>
+  <p id="bkMsg"></p>
+  <button id="bkPick"></button>
+  <button id="bkAll">Baixar todos os mapas (JSON)</button>
+  <button id="bkOpen">Recuperar de um arquivo</button>
+</div>
+<div class="pop" id="colorPop" hidden><div id="colors"></div></div>
+<div id="ghost" hidden></div>
+<div id="toast" role="status" hidden><span></span><button></button></div>
+<input type="file" id="file" accept=".json,.md,.markdown,.txt" hidden>
+<dialog id="help">
+  <h2>Atalhos</h2>
+  <dl>
+    <dt>Tab</dt><dd>Nova subideia</dd>
+    <dt>Enter</dt><dd>Nova ideia ao lado</dd>
+    <dt>F2 ou digitar</dt><dd>Editar o texto</dd>
+    <dt>Shift+Enter</dt><dd>Quebrar linha ao editar</dd>
+    <dt>Setas</dt><dd>Navegar</dd>
+    <dt>Alt+↑ / Alt+↓</dt><dd>Mudar a ordem</dd>
+    <dt>Espaço</dt><dd>Recolher ou expandir</dd>
+    <dt>Delete</dt><dd>Excluir</dd>
+    <dt>Ctrl+Z / Ctrl+Y</dt><dd>Desfazer / refazer</dd>
+    <dt>Arrastar ideia</dt><dd>Soltar sobre outra para mover o ramo</dd>
+  </dl>
+  <p>Cada mudança é gravada neste navegador e, com a pasta de backup ligada, também em arquivos no seu computador.</p>
+  <form method="dialog"><button>Fechar</button></form>
+</dialog>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const stage = $('stage'), world = $('world'), svg = $('links');
+const KEY = 'mapa-mental.v1', NEW = 'Nova ideia';
+const COLORS = [['Azul','#2563a8'],['Telha','#b4431f'],['Verde','#2c7a4b'],['Roxo','#7a3e9d'],['Ocre','#946000'],['Petróleo','#0f7478'],['Magenta','#b02a5b'],['Grafite','#4a5568']];
+const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-3);
+const N = (text, children = [], extra = {}) => ({ id: uid(), text, children, ...extra });
+
+/* ---------- dados ---------- */
+function sample() {
+  return N('Meu mapa mental', [
+    N('Comece aqui', [N('Tab cria uma subideia'), N('Enter cria uma ideia ao lado'), N('Dois cliques editam o texto')], { side: 1, color: 0 }),
+    N('Organize', [N('Arraste um ramo para movê-lo'), N('Troque a cor do ramo'), N('Recolha o que não importa agora')], { side: 1, color: 2 }),
+    N('Leve com você', [N('Imagem PNG'), N('Markdown'), N('Cópia em JSON')], { side: -1, color: 1 })
+  ]);
+}
+// Aceita só a estrutura esperada, venha de arquivo ou do navegador.
+function clean(n, depth = 0) {
+  if (!n || typeof n !== 'object' || depth > 2000) throw new Error('formato');
+  const o = N(String(n.text ?? '').slice(0, 100000) || NEW);
+  o.children = (Array.isArray(n.children) ? n.children : []).map(c => clean(c, depth + 1));
+  if (n.collapsed && depth) o.collapsed = true;
+  if (n.side === 1 || n.side === -1) o.side = n.side;
+  if (Number.isInteger(n.color) && COLORS[n.color]) o.color = n.color;
+  return o;
+}
+let store, storageOk = true;
+const newEntry = r => ({ id: uid(), t: Date.now(), root: r });
+const cleanMaps = a => a.map(m => ({ id: String(m.id || uid()), t: Number(m.t) || 0, root: clean(m.root) }));
+function load() {
+  const raw = localStorage.getItem(KEY);
+  if (raw) try {
+    const s = JSON.parse(raw), maps = cleanMaps(s.maps);
+    if (maps.length) { store = { maps, active: s.active, deleted: s.deleted || {}, synced: s.synced || {} }; return; }
+  } catch (e) {
+    // Nunca descarta dados ilegíveis: guarda o original antes de recomeçar.
+    localStorage.setItem(KEY + '.ilegivel-' + Date.now(), raw);
+    setTimeout(() => toast('Os dados deste navegador estavam ilegíveis. O original foi preservado; recupere os mapas pela pasta de backup.'), 500);
+  }
+  const m = newEntry(sample()); m.t = 0;
+  store = { maps: [m], active: m.id, deleted: {}, synced: {} };
+}
+function save(touch = true) {
+  if (touch) cur().t = Date.now();
+  try { localStorage.setItem(KEY, JSON.stringify(store)); storageOk = true; }
+  catch (e) { if (storageOk) toast('Este navegador não conseguiu gravar. Baixe uma cópia em Backup.'); storageOk = false; }
+  if (touch) queueBackup();
+}
+const cur = () => store.maps.find(m => m.id === store.active) || (store.active = store.maps[0].id, store.maps[0]);
+const root = () => cur().root;
+let sel, editing = null, undoS = [], redoS = [];
+
+function walk(n, f, p = null, d = 0) { f(n, p, d); n.children.forEach(c => walk(c, f, n, d + 1)); }
+function find(id) { let r = null; walk(root(), (n, p, d) => { if (n.id === id) r = { n, p, d }; }); return r; }
+const has = (n, id) => { let r = false; walk(n, x => { if (x.id === id) r = true; }); return r; };
+const count = n => { let c = -1; walk(n, () => c++); return c; };
+const state = () => JSON.stringify({ root: root(), sel });
+function mutate(f) { const b = state(); f(); undoS.push(b); if (undoS.length > 200) undoS.shift(); redoS = []; commit(); }
+function commit() { save(); render(); }
+function travel(from, to) {
+  endEdit(); if (!from.length) return;
+  to.push(state()); const s = JSON.parse(from.pop()); cur().root = s.root; sel = s.sel; commit(); reveal();
+}
+const undo = () => travel(undoS, redoS), redo = () => travel(redoS, undoS);
+
+// Ramos do primeiro nível: lado mais leve e cor menos usada.
+function firstLevel(n) {
+  const r = root(), kids = r.children.filter(c => c !== n);
+  if (!n.side) { const w = s => kids.filter(c => c.side === s).reduce((a, c) => a + 1 + count(c), 0); n.side = w(1) <= w(-1) ? 1 : -1; }
+  if (n.color == null) { const u = COLORS.map((_, i) => kids.filter(c => c.color === i).length); n.color = u.indexOf(Math.min(...u)); }
+}
+
+/* ---------- layout ---------- */
+let L = new Map();
+const els = new Map(), folds = new Map();
+function render() {
+  const seen = new Set(), seenF = new Set();
+  L = new Map();
+  root().children.forEach(firstLevel);
+  (function visit(n, p, d, side, color) {
+    seen.add(n.id);
+    let el = els.get(n.id);
+    if (!el) {
+      el = document.createElement('div'); el.dataset.id = n.id; world.append(el); els.set(n.id, el);
+    }
+    const ed = editing && editing.id === n.id;
+    el.className = 'node ' + (d === 0 ? 'd0' : d === 1 ? 'd1' : 'dn') + (n.id === sel ? ' sel' : '') + (ed ? ' editing' : '');
+    if (!ed && el.textContent !== n.text) el.textContent = n.text;
+    if (d) el.style.setProperty('--c', COLORS[color][1]);
+    L.set(n.id, { n, p, d, side, color, el });
+    if (!n.collapsed) n.children.forEach(c => visit(c, n, d + 1, d ? side : c.side, c.color ?? color));
+  })(root(), null, 0, 0, 0);
+  for (const [id, el] of els) if (!seen.has(id)) { el.remove(); els.delete(id); }
+
+  for (const o of L.values()) { o.w = o.el.offsetWidth; o.h = o.el.offsetHeight; }
+  const kidsOf = o => o.n.collapsed ? [] : o.n.children.map(c => L.get(c.id));
+  const gap = d => d === 0 ? 26 : d === 1 ? 12 : 8;
+  const span = (ks, d) => ks.reduce((a, k) => a + k.sh, 0) + gap(d) * Math.max(0, ks.length - 1);
+  (function size(o) { const ks = kidsOf(o); ks.forEach(size); o.sh = Math.max(o.h, span(ks, o.d)); })(L.get(root().id));
+  function column(o, ks, side) {
+    let y = o.y + o.h / 2 - span(ks, o.d) / 2;
+    const gx = o.d === 0 ? 74 : 52;
+    for (const k of ks) {
+      k.x = side > 0 ? o.x + o.w + gx : o.x - gx - k.w;
+      k.y = y + (k.sh - k.h) / 2; y += k.sh + gap(o.d);
+      column(k, kidsOf(k), side);
+    }
+  }
+  const r = L.get(root().id); r.x = -r.w / 2; r.y = -r.h / 2;
+  const ks = kidsOf(r); column(r, ks.filter(k => k.side > 0), 1); column(r, ks.filter(k => k.side < 0), -1);
+
+  const paths = [];
+  for (const o of L.values()) {
+    o.el.style.transform = `translate(${o.x}px,${o.y}px)`;
+    if (o.p) {
+      const g = link(o), e = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      e.setAttribute('d', `M${g[0]} ${g[1]}C${g[2]} ${g[1]} ${g[2]} ${g[3]} ${g[4]} ${g[3]}`);
+      e.style.stroke = `color-mix(in srgb,${COLORS[o.color][1]},white var(--lift))`;
+      e.style.strokeWidth = o.d === 1 ? 4 : 2.5; paths.push(e);
+    }
+    if (o.d && o.n.children.length) {
+      seenF.add(o.n.id);
+      let b = folds.get(o.n.id);
+      if (!b) { b = document.createElement('button'); b.className = 'fold'; b.dataset.fold = o.n.id; b.tabIndex = -1; world.append(b); folds.set(o.n.id, b); }
+      b.textContent = o.n.collapsed ? count(o.n) : '−';
+      b.style.width = o.n.collapsed && count(o.n) > 99 ? '32px' : '';
+      b.setAttribute('aria-label', o.n.collapsed ? 'Expandir ramo' : 'Recolher ramo');
+      b.style.setProperty('--c', COLORS[o.color][1]);
+      const [ax, ay] = out(o);
+      b.style.transform = `translate(${ax + o.side * 13 - 11}px,${ay - 11}px)`;
+    }
+  }
+  for (const [id, b] of folds) if (!seenF.has(id)) { b.remove(); folds.delete(id); }
+  svg.replaceChildren(...paths);
+  if (!L.has(sel)) { sel = root().id; L.get(sel).el.classList.add('sel'); }
+
+  const name = root().text.replace(/\s+/g, ' ');
+  $('mapsBtn').textContent = name; document.title = name + ' · Mapa Mental';
+  $('undo').disabled = !undoS.length; $('redo').disabled = !redoS.length;
+  const isRoot = sel === root().id;
+  for (const i of ['sib', 'color', 'del']) $(i).disabled = isRoot;
+}
+const midY = o => o.d > 1 ? o.y + o.h - 1.25 : o.y + o.h / 2;
+const out = o => [o.side > 0 ? o.x + o.w : o.x, midY(o)];
+function link(o) {
+  const p = L.get(o.p.id), x1 = p.d === 0 ? (o.side > 0 ? p.x + p.w - 6 : p.x + 6) : out(p)[0], y1 = midY(p);
+  const x2 = o.side > 0 ? o.x : o.x + o.w;
+  return [x1, y1, (x1 + x2) / 2, midY(o), x2];
+}
+
+/* ---------- câmera ---------- */
+const cam = { x: 0, y: 0, s: 1 };
+function applyCam() {
+  world.style.transform = `translate(${cam.x}px,${cam.y}px) scale(${cam.s})`;
+  stage.style.backgroundPosition = `${cam.x}px ${cam.y}px`;
+  stage.style.backgroundSize = `${26 * Math.max(.6, cam.s)}px ${26 * Math.max(.6, cam.s)}px`;
+  $('zoomPct').textContent = Math.round(cam.s * 100) + '%';
+}
+function zoomAt(f, x = innerWidth / 2, y = innerHeight / 2) {
+  const s = Math.min(2.5, Math.max(.15, cam.s * f)), k = s / cam.s;
+  cam.x = x - (x - cam.x) * k; cam.y = y - (y - cam.y) * k; cam.s = s; applyCam();
+}
+function bounds() {
+  let a = 1e9, b = 1e9, c = -1e9, d = -1e9;
+  for (const o of L.values()) { a = Math.min(a, o.x); b = Math.min(b, o.y); c = Math.max(c, o.x + o.w); d = Math.max(d, o.y + o.h); }
+  return { x: a, y: b, w: c - a, h: d - b };
+}
+const inset = () => innerWidth <= 720 ? { t: 72, b: 132, l: 18, r: 18 } : { t: 76, b: 84, l: 40, r: 40 };
+function fit() {
+  const b = bounds(), i = inset(), W = innerWidth - i.l - i.r, H = innerHeight - i.t - i.b;
+  cam.s = Math.min(1.15, Math.max(.15, Math.min(W / b.w, H / b.h)));
+  cam.x = i.l + W / 2 - (b.x + b.w / 2) * cam.s; cam.y = i.t + H / 2 - (b.y + b.h / 2) * cam.s; applyCam();
+}
+// Abre legível: em tela pequena, prioriza o tema central em vez do mapa inteiro.
+function home() { fit(); if (cam.s < .7 && innerWidth <= 720) { cam.s = .7; cam.x = innerWidth / 2; cam.y = innerHeight / 2 - 30; applyCam(); } }
+function reveal() {
+  const o = L.get(sel); if (!o) return;
+  const i = inset(), x = cam.x + o.x * cam.s, y = cam.y + o.y * cam.s, w = o.w * cam.s, h = o.h * cam.s;
+  if (x + w > innerWidth - i.r) cam.x -= x + w - innerWidth + i.r;
+  if (x < i.l) cam.x += i.l - x;
+  if (y + h > innerHeight - i.b) cam.y -= y + h - innerHeight + i.b;
+  if (y < i.t) cam.y += i.t - y;
+  applyCam();
+}
+
+/* ---------- ações ---------- */
+function select(id) { sel = id; render(); reveal(); }
+function add(parent, at) {
+  const n = N(NEW);
+  mutate(() => { parent.collapsed = false; parent.children.splice(at, 0, n); sel = n.id; });
+  reveal(); startEdit(true);
+}
+function addChild() { endEdit(); const { n } = find(sel); add(n, n.children.length); }
+function addSibling() {
+  endEdit(); const { n, p } = find(sel); if (!p) return addChild();
+  const side = n.side; add(p, p.children.indexOf(n) + 1);
+  if (p === root()) { const c = find(sel).n; if (c.side !== side) { c.side = side; save(); render(); reveal(); } }
+}
+function remove() {
+  endEdit(); const { n, p } = find(sel); if (!p) return;
+  const c = count(n), i = p.children.indexOf(n);
+  mutate(() => { p.children.splice(i, 1); sel = (p.children[i] || p.children[i - 1] || p).id; });
+  if (c) toast(`Ramo com ${c + 1} ideias excluído.`, 'Desfazer', undo);
+}
+function toggle(id) { endEdit(); const { n, p } = find(id); if (p && n.children.length) mutate(() => { n.collapsed = !n.collapsed; if (n.collapsed && has(n, sel)) sel = n.id; }); }
+function shift(dir) {
+  const { n, p } = find(sel); if (!p) return;
+  const peers = p === root() ? p.children.filter(c => c.side === n.side) : p.children, o = peers[peers.indexOf(n) + dir];
+  if (o) { mutate(() => { const a = p.children, i = a.indexOf(n), j = a.indexOf(o); a[i] = o; a[j] = n; }); reveal(); }
+}
+function move(id, toId, side) {
+  const { n, p } = find(id), t = find(toId).n;
+  if (!p || has(n, toId)) return;
+  if (p === t && (t !== root() || n.side === side)) return;
+  mutate(() => {
+    p.children.splice(p.children.indexOf(n), 1); t.children.push(n); t.collapsed = false; sel = id;
+    if (t === root()) n.side = side; else { delete n.side; if (p === root()) delete n.color; }
+  }); reveal();
+}
+function navigate(key) {
+  const o = L.get(sel), kids = o.n.collapsed ? [] : o.n.children;
+  let t;
+  if (key === 'ArrowUp' || key === 'ArrowDown') {
+    const dir = key === 'ArrowUp' ? -1 : 1, cx = o.x + o.w / 2, cy = o.y + o.h / 2; let best = 1e9;
+    for (const q of L.values()) {
+      const dy = (q.y + q.h / 2 - cy) * dir;
+      if (q === o || q.d !== o.d || q.side !== o.side || dy <= 0) continue;
+      const v = dy + Math.abs(q.x + q.w / 2 - cx) * .05; if (v < best) { best = v; t = q.n; }
+    }
+  } else {
+    const dir = key === 'ArrowRight' ? 1 : -1;
+    if (o.d === 0) t = kids.find(c => c.side === dir);
+    else if (dir === o.side) t = kids[0];
+    else t = o.p;
+  }
+  if (t) select(t.id);
+}
+
+/* ---------- edição ---------- */
+function startEdit(all) {
+  endEdit(); const o = L.get(sel); if (!o) return;
+  if (cam.s < .7) { zoomAt(.85 / cam.s); reveal(); }
+  editing = { id: sel, before: state(), text: o.n.text, fresh: o.n.text === NEW };
+  const el = o.el; el.classList.add('editing');
+  el.setAttribute('contenteditable', 'plaintext-only'); if (el.contentEditable !== 'plaintext-only') el.contentEditable = 'true';
+  el.focus({ preventScroll: true });
+  const r = document.createRange(); r.selectNodeContents(el); if (!all) r.collapse(false);
+  const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+}
+function endEdit(cancel) {
+  if (!editing) return;
+  const e = editing, o = find(e.id), el = els.get(e.id); editing = null;
+  if (!el || !o) return;
+  const v = (cancel ? e.text : el.innerText).replace(/\r|\n+$/g, '').trim() || e.text;
+  el.removeAttribute('contenteditable'); el.textContent = v; getSelection().removeAllRanges();
+  clearTimeout(typeT); const typed = o.n.text !== e.text; o.n.text = v;
+  if (v !== e.text) { if (!e.fresh) undoS.push(e.before); redoS = []; }
+  if (typed || v !== e.text) save();
+  render(); if (document.activeElement === el || document.activeElement === document.body) stage.focus({ preventScroll: true });
+}
+let typeT;
+world.addEventListener('input', () => {
+  if (editing) { const o = find(editing.id); if (o) o.n.text = els.get(editing.id).innerText.replace(/\r|\n+$/g, '').trim() || editing.text; clearTimeout(typeT); typeT = setTimeout(save, 300); }
+  render(); reveal(); stage.scrollTop = stage.scrollLeft = 0; });
+world.addEventListener('focusout', e => { if (editing && e.target.dataset.id === editing.id) endEdit(); });
+world.addEventListener('paste', e => {
+  if (!editing) return; e.preventDefault();
+  document.execCommand('insertText', false, e.clipboardData.getData('text/plain'));
+});
+stage.addEventListener('scroll', () => { stage.scrollTop = stage.scrollLeft = 0; });
+
+/* ---------- teclado ---------- */
+addEventListener('keydown', e => {
+  if ($('help').open) return;
+  const mod = e.ctrlKey || e.metaKey, k = e.key;
+  if (k === 'Escape' && closePops()) return;
+  if (editing) {
+    if (e.isComposing) return;
+    if (k === 'Enter' && !e.shiftKey) { e.preventDefault(); endEdit(); }
+    else if (k === 'Tab') { e.preventDefault(); addChild(); }
+    else if (k === 'Escape') { e.preventDefault(); endEdit(true); }
+    return;
+  }
+  if (mod && !e.altKey) {
+    const l = k.toLowerCase();
+    if (l === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+    else if (l === 'y') { e.preventDefault(); redo(); }
+    else if (l === '0') { e.preventDefault(); fit(); }
+    else if (l === 's') { e.preventDefault(); exportJSON(); }
+    return;
+  }
+  if (document.activeElement !== stage && document.activeElement !== document.body) return;
+  const act = { Tab: addChild, Enter: addSibling, F2: () => startEdit(), Delete: remove, Backspace: remove, ' ': () => toggle(sel) }[k];
+  if (k === 'Tab' && e.shiftKey) return;
+  if (act) { e.preventDefault(); act(); }
+  else if (e.altKey && (k === 'ArrowUp' || k === 'ArrowDown')) { e.preventDefault(); shift(k === 'ArrowUp' ? -1 : 1); }
+  else if (k.startsWith('Arrow') && !e.altKey) { e.preventDefault(); navigate(k); }
+  else if ((k.length === 1 || k === 'Dead') && !e.altKey) startEdit(true); // a tecla cai no texto já selecionado
+});
+
+/* ---------- mouse e toque ---------- */
+const pts = new Map(); let g = null, tap = { id: null, t: 0 };
+stage.addEventListener('pointerdown', e => {
+  closePops();
+  const f = e.target.closest('.fold'); if (f) return;
+  const el = e.target.closest('.node');
+  if (el && editing && el.dataset.id === editing.id) return;
+  endEdit(); if (e.button > 1) return;
+  e.preventDefault(); stage.focus({ preventScroll: true });
+  pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); stage.setPointerCapture(e.pointerId);
+  if (pts.size === 2) { stopDrag(); const [a, b] = [...pts.values()]; g = { pinch: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; return; }
+  g = { id: el && e.button === 0 ? el.dataset.id : null, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, moved: false };
+});
+stage.addEventListener('pointermove', e => {
+  if (!pts.has(e.pointerId) || !g) return;
+  pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (g.pinch) {
+    if (pts.size < 2) return;
+    const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    cam.x += mx - g.mx; cam.y += my - g.my; zoomAt(d / g.pinch, mx, my); Object.assign(g, { pinch: d, mx, my }); return;
+  }
+  if (!g.moved && Math.hypot(e.clientX - g.x0, e.clientY - g.y0) < 6) return;
+  g.moved = true;
+  if (g.id && g.id !== root().id) {
+    const gh = $('ghost'), n = L.get(g.id).n; gh.hidden = false; gh.textContent = n.text; gh.style.left = e.clientX + 12 + 'px'; gh.style.top = e.clientY + 10 + 'px';
+    els.get(g.id).classList.add('dragging');
+    const t = document.elementsFromPoint(e.clientX, e.clientY).map(x => x.closest('.node')).find(Boolean);
+    document.querySelectorAll('.drop').forEach(x => x.classList.remove('drop'));
+    g.drop = t && !has(n, t.dataset.id) ? t.dataset.id : null; if (g.drop) t.classList.add('drop');
+  } else { stage.classList.add('pan'); cam.x += e.clientX - g.x; cam.y += e.clientY - g.y; applyCam(); }
+  g.x = e.clientX; g.y = e.clientY;
+});
+function stopDrag() { $('ghost').hidden = true; stage.classList.remove('pan'); document.querySelectorAll('.drop,.dragging').forEach(x => x.classList.remove('drop', 'dragging')); }
+function up(e) {
+  if (!pts.delete(e.pointerId) || !g) return;
+  const a = g; if (a.pinch) { if (!pts.size) g = null; return; } g = null; stopDrag();
+  if (e.type === 'pointercancel') return;
+  if (a.moved) { if (a.drop) { const r = L.get(root().id); move(a.id, a.drop, (e.clientX - cam.x) / cam.s >= r.x + r.w / 2 ? 1 : -1); } return; }
+  if (!a.id) return;
+  const dbl = tap.id === a.id && e.timeStamp - tap.t < 400; tap = { id: a.id, t: e.timeStamp };
+  sel = a.id; render(); if (dbl) startEdit();
+}
+stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
+stage.addEventListener('click', e => { const f = e.target.closest('.fold'); if (f) { toggle(f.dataset.fold); stage.focus({ preventScroll: true }); } });
+stage.addEventListener('wheel', e => {
+  e.preventDefault(); const u = e.deltaMode === 1 ? 16 : 1;
+  if (e.ctrlKey || e.metaKey) zoomAt(Math.exp(-Math.max(-60, Math.min(60, e.deltaY * u)) * .006), e.clientX, e.clientY);
+  else { cam.x -= (e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX) * u; cam.y -= (e.shiftKey && !e.deltaX ? 0 : e.deltaY) * u; applyCam(); }
+}, { passive: false });
+
+/* ---------- menus ---------- */
+const POPS = ['mapsPop', 'filePop', 'colorPop', 'bkPop'];
+function closePops() { let o = false; POPS.forEach(p => { if (!$(p).hidden) o = true; $(p).hidden = true; }); return o; }
+function pop(id, btn, above) {
+  const p = $(id), was = p.hidden; closePops(); if (!was) return; p.hidden = false;
+  const r = btn.getBoundingClientRect();
+  p.style.left = Math.max(12, Math.min(r.left, innerWidth - p.offsetWidth - 12)) + 'px';
+  p.style.top = (above ? r.top - p.offsetHeight - 10 : r.bottom + 9) + 'px';
+}
+let toastT;
+function toast(msg, label, f) {
+  const t = $('toast'); t.firstChild.textContent = msg; const b = t.lastChild; b.hidden = !label; b.textContent = label || '';
+  b.onclick = () => { t.hidden = true; f(); }; t.style.paddingRight = label ? '' : '15px'; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 7000);
+}
+function open(id) { endEdit(); store.active = id; undoS = []; redoS = []; sel = root().id; save(false); render(); home(); }
+function newMap(r) { const m = newEntry(r || N('Tema central')); endEdit(); store.maps.push(m); open(m.id); queueBackup(); if (!r) startEdit(true); }
+function mapsMenu() {
+  endEdit(); const p = $('mapsPop'); p.replaceChildren();
+  const btn = (t, f, c = '') => { const b = document.createElement('button'); b.textContent = t; b.className = c; b.onclick = f; return b; };
+  for (const m of store.maps) {
+    const row = document.createElement('div'); row.className = 'row'; const name = m.root.text.replace(/\s+/g, ' ');
+    const rm = btn('Excluir', () => {
+      const i = store.maps.indexOf(m), act = store.active; closePops(); store.maps.splice(i, 1); store.deleted[m.id] = Date.now();
+      if (!store.maps.length) store.maps.push(newEntry(N('Tema central')));
+      open(store.maps.some(x => x.id === act) ? act : store.maps[Math.max(0, i - 1)].id);
+      queueBackup();
+      toast(`“${name.slice(0, 40)}” excluído.`, 'Desfazer', () => { delete store.deleted[m.id]; m.t = Date.now(); store.maps.splice(i, 0, m); open(m.id); queueBackup(); });
+    }, 'rm'); rm.setAttribute('aria-label', 'Excluir mapa ' + name);
+    row.append(btn(name, () => { closePops(); open(m.id); stage.focus(); }, m.id === store.active ? 'on' : ''), rm); p.append(row);
+  }
+  p.append(document.createElement('hr'), btn('+ Novo mapa', () => { closePops(); newMap(); }));
+  pop('mapsPop', $('mapsBtn'));
+}
+function colorMenu() {
+  endEdit(); const cu = L.get(sel).color;
+  $('colors').replaceChildren(...COLORS.map(([name, c], i) => {
+    const b = document.createElement('button'); b.style.setProperty('--c', c); b.title = name; b.setAttribute('aria-label', name); b.setAttribute('aria-pressed', i === cu);
+    b.onclick = () => { closePops(); mutate(() => { const { n } = find(sel); walk(n, x => { delete x.color; }); n.color = i; }); stage.focus({ preventScroll: true }); }; return b;
+  })); pop('colorPop', $('color'), true);
+}
+const on = (id, f) => $(id).addEventListener('click', f);
+on('mapsBtn', mapsMenu); on('fileBtn', () => { endEdit(); pop('filePop', $('fileBtn')); }); on('color', colorMenu);
+for (const [id, f] of Object.entries({ undo, redo, child: addChild, sib: addSibling, edit: () => startEdit(), del: remove, zIn: () => zoomAt(1.2), zOut: () => zoomAt(1 / 1.2), fit }))
+  on(id, () => { closePops(); f(); if (!editing) stage.focus({ preventScroll: true }); });
+// Mantém o foco da edição até o botão agir (evita fechar o teclado do celular).
+$('tools').addEventListener('pointerdown', e => { if (editing) e.preventDefault(); });
+
+/* ---------- arquivos ---------- */
+const fname = () => (root().text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).toLowerCase() || 'mapa');
+function download(blob, ext) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${fname()}.${ext}`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+const exportJSON = () => download(new Blob([JSON.stringify({ app: 'mapa-mental', version: 1, root: root() }, null, 2)], { type: 'application/json' }), 'json');
+function toMarkdown() { const o = []; walk(root(), (n, p, d) => { const t = n.text.replace(/\s*\n\s*/g, ' '); o.push(d ? '  '.repeat(d - 1) + '- ' + t : '# ' + t + '\n'); }); return o.join('\n') + '\n'; }
+function fromMarkdown(txt, name) {
+  const top = N(name), st = [{ lv: -1, n: top }]; let h = 0;
+  for (const raw of txt.split(/\r?\n/)) {
+    if (!raw.trim() || /^\s*(```|---+\s*$)/.test(raw)) continue;
+    const m = raw.match(/^(#{1,6})\s+(.*)/); let lv, t;
+    if (m) { h = m[1].length; lv = h; t = m[2]; }
+    else { lv = 10 + raw.match(/^\s*/)[0].replace(/\t/g, '    ').length; t = raw.trim().replace(/^([-*+]|\d+[.)])\s+/, ''); }
+    while (st[st.length - 1].lv >= lv) st.pop();
+    const n = N(t); st[st.length - 1].n.children.push(n); st.push({ lv, n });
+  }
+  if (!top.children.length) throw new Error('vazio');
+  return top.children.length === 1 ? top.children[0] : top;
+}
+function exportPNG() {
+  const b = bounds(), P = 40, W = b.w + 2 * P, H = b.h + 2 * P, S = Math.min(2, 12000 / W, 12000 / H, Math.sqrt(6e7 / (W * H)));
+  const c = document.createElement('canvas'); c.width = Math.ceil(W * S); c.height = Math.ceil(H * S);
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.scale(S, S); x.translate(P - b.x, P - b.y); x.lineCap = 'round';
+  for (const o of L.values()) if (o.p) { const g = link(o); x.beginPath(); x.moveTo(g[0], g[1]); x.bezierCurveTo(g[2], g[1], g[2], g[3], g[4], g[3]); x.strokeStyle = COLORS[o.color][1]; x.lineWidth = o.d === 1 ? 4 : 2.5; x.stroke(); }
+  for (const o of L.values()) {
+    const cs = getComputedStyle(o.el), pl = parseFloat(cs.paddingLeft), pt = parseFloat(cs.paddingTop), lh = parseFloat(cs.lineHeight), fs = parseFloat(cs.fontSize);
+    if (o.d < 2) { x.fillStyle = o.d ? COLORS[o.color][1] : '#17212b'; x.beginPath(); x.roundRect(o.x, o.y, o.w, o.h, o.d ? 8 : 12); x.fill(); }
+    else { x.fillStyle = COLORS[o.color][1]; x.fillRect(o.x, o.y + o.h - 2.5, o.w, 2.5); }
+    x.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; x.fillStyle = o.d < 2 ? '#fff' : '#17212b'; x.textBaseline = 'alphabetic'; x.textAlign = o.d ? 'left' : 'center';
+    lines(o.el).forEach((t, i) => x.fillText(t, o.d ? o.x + pl : o.x + o.w / 2, o.y + pt + i * lh + lh / 2 + fs * .35));
+  }
+  c.toBlob(bl => bl ? download(bl, 'png') : toast('O mapa é grande demais para virar imagem. Recolha alguns ramos e tente de novo.'), 'image/png');
+}
+// Lê as quebras de linha reais feitas pelo navegador.
+function lines(el) {
+  const t = el.firstChild, res = []; if (!t) return res; const s = t.data, r = document.createRange(); let top = null, buf = '', i = 0;
+  for (const ch of s) {
+    if (ch === '\n') { res.push(buf); buf = ''; top = null; i++; continue; }
+    r.setStart(t, i); r.setEnd(t, i + ch.length); const q = r.getClientRects()[0]; i += ch.length;
+    if (q && q.width) { if (top !== null && q.top - top > 4 * cam.s) { res.push(buf); buf = ''; } top = q.top; }
+    buf += ch;
+  }
+  res.push(buf); return res.map(l => l.trimEnd());
+}
+$('filePop').addEventListener('click', e => {
+  const x = e.target.dataset.x; if (!x) return; closePops();
+  ({ png: exportPNG, json: exportJSON, md: () => download(new Blob([toMarkdown()], { type: 'text/markdown' }), 'md'), imp: () => $('file').click(), help: () => $('help').showModal() })[x]();
+});
+async function importFile(f) {
+  if (!f) return;
+  try {
+    const t = await f.text(), name = f.name.replace(/\.[^.]+$/, '');
+    const j = /\.json$/i.test(f.name) ? JSON.parse(t) : null;
+    if (j && Array.isArray(j.maps)) {
+      const n = cleanMaps(j.maps).filter(m => !store.maps.some(x => x.id === m.id && JSON.stringify(strip(x.root)) === JSON.stringify(strip(m.root))));
+      for (const m of n) { if (store.maps.some(x => x.id === m.id)) { m.id = uid(); m.root.text += ' (recuperado)'; } delete store.deleted[m.id]; m.t = Date.now(); store.maps.push(m); }
+      if (n.length) { open(n[0].id); queueBackup(); }
+      toast(n.length ? `Mapas recuperados: ${n.length}.` : 'Todos os mapas desse arquivo já estão aqui.'); return;
+    }
+    newMap(j ? clean(j.root || j) : clean(fromMarkdown(t, name)));
+  } catch (e) { toast(`Não consegui abrir “${f.name}”. Use um JSON salvo por este app ou uma lista em Markdown ou TXT.`); }
+}
+$('file').addEventListener('change', e => { importFile(e.target.files[0]); e.target.value = ''; });
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', e => { e.preventDefault(); importFile(e.dataTransfer.files[0]); });
+
+/* ---------- backup em pasta ---------- */
+// mapas.json tem sempre o estado atual; mapas-AAAA-MM-DD.json guarda o último estado de cada dia.
+const canDir = 'showDirectoryPicker' in window;
+let dir = null, bk = 'off', bkAt = '', dirty = false, bkT, running = null;
+const strip = n => [n.text, n.color ?? null, !!n.collapsed, n.children.map(strip)];
+function idb(mode, f) {
+  return new Promise((ok, no) => {
+    const q = indexedDB.open('mapa-mental', 1); q.onupgradeneeded = () => q.result.createObjectStore('kv'); q.onerror = () => no(q.error);
+    q.onsuccess = () => { const t = q.result.transaction('kv', mode), x = f(t.objectStore('kv')); t.oncomplete = () => { q.result.close(); ok(x.result); }; t.onerror = () => no(t.error); };
+  });
+}
+function setBk(s) {
+  bk = s; const b = $('bkBtn'); b.dataset.s = s;
+  b.lastChild.textContent = { off: 'Sem backup', ask: 'Religar backup', busy: 'Gravando…', on: 'Backup ' + bkAt, error: 'Backup falhou' }[s];
+  $('bkMsg').textContent = !canDir ? 'Este navegador não grava em pastas. Use Chrome ou Edge no computador, ou baixe uma cópia com frequência.' : {
+    off: 'Os mapas estão só neste navegador. Escolha uma pasta e cada mudança será gravada nela também.',
+    ask: `O navegador precisa da sua permissão para voltar a gravar na pasta “${dir?.name}”.`,
+    busy: 'Gravando na pasta…', on: `Gravado às ${bkAt} na pasta “${dir?.name}”, com uma cópia por dia.`,
+    error: `Não consegui gravar na pasta “${dir?.name}”. Verifique se ela ainda existe ou escolha outra.` }[s];
+  $('bkPick').hidden = !canDir;
+  $('bkPick').textContent = s === 'off' ? 'Escolher pasta de backup' : s === 'ask' || s === 'error' ? 'Religar pasta' : 'Trocar de pasta';
+}
+const pack = () => JSON.stringify({ app: 'mapa-mental', version: 2, maps: store.maps, deleted: store.deleted }, null, 1);
+function queueBackup() { dirty = true; if (!dir || bk === 'ask') return; clearTimeout(bkT); bkT = setTimeout(sync, 800); }
+async function readDisk() {
+  let h; try { h = await dir.getFileHandle('mapas.json'); } catch (e) { if (e.name === 'NotFoundError') return null; throw e; }
+  const txt = await (await h.getFile()).text(); if (!txt.trim()) return null;
+  try { const j = JSON.parse(txt); return { maps: cleanMaps(j.maps), deleted: j.deleted || {} }; }
+  catch (e) { await write(`mapas-ilegivel-${Date.now()}.json`, txt); return null; } // preserva antes de regravar
+}
+async function write(name, txt) { const w = await (await dir.getFileHandle(name, { create: true })).createWritable(); await w.write(txt); await w.close(); }
+// Junta o que está na pasta (talvez vindo de outro computador) sem descartar nenhuma versão.
+function merge(d) {
+  let changed = false; const touched = new Set();
+  for (const [id, t] of Object.entries(d.deleted)) store.deleted[id] = Math.max(store.deleted[id] || 0, t);
+  for (const m of d.maps) {
+    const l = store.maps.find(x => x.id === m.id);
+    if (!l) { if ((store.deleted[m.id] || 0) < m.t) { store.maps.push(m); changed = true; } continue; }
+    if (l.t === m.t) continue;
+    const base = store.synced[m.id];
+    if (base === m.t) continue;                              // só mudou aqui
+    if (base !== l.t && JSON.stringify(strip(l.root)) !== JSON.stringify(strip(m.root))) { // mudou nos dois
+      const keep = newEntry(l.t > m.t ? m.root : JSON.parse(JSON.stringify(l.root))); keep.root.text += ' (outra versão)'; store.maps.push(keep); changed = true;
+      if (l.t > m.t) continue;
+    }
+    l.root = m.root; l.t = m.t; touched.add(l.id); changed = true;
+  }
+  const alive = store.maps.filter(m => (store.deleted[m.id] || 0) <= m.t);
+  if (alive.length !== store.maps.length) { store.maps = alive.length ? alive : [newEntry(N('Tema central'))]; changed = true; }
+  return { changed, reset: touched.has(store.active) || !store.maps.some(m => m.id === store.active) };
+}
+function sync() {
+  clearTimeout(bkT);
+  return running = (running || Promise.resolve()).then(async () => {
+    if (!dir) return;
+    try {
+      setBk('busy'); const d = await readDisk();
+      if (d) {
+        // Exemplo intocado não precisa ocupar lugar ao lado dos mapas de verdade.
+        if (d.maps.length && !editing) store.maps = store.maps.filter(m => m.t || d.maps.some(x => x.id === m.id));
+        if (editing) save(false);
+        const r = merge(d);
+        if (r.reset) { editing = null; cur(); undoS = []; redoS = []; sel = root().id; render(); home(); }
+      }
+      dirty = false; const txt = pack(), ts = store.maps.map(m => [m.id, m.t]), n = new Date();
+      await write('mapas.json', txt);
+      await write(`mapas-${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, 0)}-${String(n.getDate()).padStart(2, 0)}.json`, txt);
+      store.synced = Object.fromEntries(ts); save(false);
+      bkAt = n.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); setBk('on');
+    } catch (e) { dirty = true; setBk(e.name === 'NotAllowedError' ? 'ask' : 'error'); }
+  });
+}
+async function pickDir() {
+  closePops();
+  try {
+    if (bk === 'ask' || bk === 'error') {
+      if (await dir.requestPermission({ mode: 'readwrite' }) === 'granted') { await sync(); if (bk === 'on') return; }
+      else return;
+    }
+    dir = await showDirectoryPicker({ id: 'mapas', mode: 'readwrite' });
+    store.synced = {}; await idb('readwrite', s => s.put(dir, 'dir')).catch(() => {}); await sync();
+  } catch (e) { if (e.name !== 'AbortError') toast('Não foi possível abrir a pasta. Abra o app direto no Chrome ou no Edge, no computador.'); }
+}
+$('bkPick').addEventListener('click', pickDir);
+$('bkAll').addEventListener('click', () => { closePops(); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([pack()], { type: 'application/json' })); a.download = 'mapas.json'; a.click(); });
+$('bkOpen').addEventListener('click', () => { closePops(); $('file').click(); });
+$('bkBtn').addEventListener('click', () => { endEdit(); pop('bkPop', $('bkBtn'), true); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { if (editing) save(); if (dirty && dir && bk !== 'ask') sync(); }
+  else if (dir && bk === 'on' && !editing) sync();
+});
+addEventListener('beforeunload', e => { if (editing) endEdit(); if (dir && dirty && bk !== 'ask') { sync(); e.preventDefault(); } });
+async function startBackup() {
+  setBk('off'); navigator.storage?.persist?.().catch(() => {});
+  if (!canDir) return;
+  try {
+    dir = await idb('readonly', s => s.get('dir')) || null; if (!dir) return;
+    if (await dir.queryPermission({ mode: 'readwrite' }) === 'granted') sync();
+    else { setBk('ask'); toast('O backup em pasta está pausado.', 'Religar', pickDir); }
+  } catch (e) { dir = null; }
+}
+
+/* ---------- início ---------- */
+// Outra aba gravou: usa a versão dela para não sobrescrever.
+addEventListener('storage', e => { if (e.key !== KEY || !e.newValue) return; editing = null; const a = store.active; load(); if (store.maps.some(m => m.id === a)) store.active = a; undoS = []; redoS = []; sel = root().id; render(); });
+addEventListener('pagehide', () => endEdit());
+let rw = innerWidth; addEventListener('resize', () => { if (innerWidth !== rw) { rw = innerWidth; home(); } });
+load(); cur(); sel = root().id; render(); home(); save(false); stage.focus({ preventScroll: true });
+startBackup();
+if (document.fonts) document.fonts.ready.then(() => { render(); home(); });
+</script>
+</body>
+</html>
