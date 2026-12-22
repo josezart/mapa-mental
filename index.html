@@ -818,7 +818,7 @@ function merge(d, bases) {
   store.folders = store.folders.filter(f => (store.deleted[f.id] || 0) <= f.t);
   for (const m of d.maps) {
     const l = store.maps.find(x => x.id === m.id);
-    if (!l) { if ((store.deleted[m.id] || 0) < m.t) { store.maps.push(m); changed = true; } continue; }
+    if (!l) { if (!store.deleted[m.id] || store.deleted[m.id] < m.t) { store.maps.push(m); changed = true; } continue; }
     if (l.t === m.t) continue;
     const base = bases[m.id];
     if (base === m.t) continue;                              // só mudou aqui
@@ -831,14 +831,16 @@ function merge(d, bases) {
     l.root = m.root; l.t = m.t; l.f = m.f; touched.add(l.id); changed = true;
   }
   const alive = store.maps.filter(m => (store.deleted[m.id] || 0) <= m.t);
-  if (alive.length !== store.maps.length) { store.maps = alive.length ? alive : [newEntry(N('Tema central'))]; changed = true; }
+  if (!alive.length || alive.length !== store.maps.length) { store.maps = alive.length ? alive : [newEntry(N('Tema central'))]; changed = true; }
   return { changed, reset: touched.has(store.active) || !store.maps.some(m => m.id === store.active) };
 }
+const isSample = m => JSON.stringify(strip(m.root)) === JSON.stringify(strip(sample()));
 function absorb(d, bases) {
   // Exemplo intocado não precisa ocupar lugar ao lado dos mapas de verdade.
-  const n = store.maps.length;
-  if (d.maps.length && !editing) store.maps = store.maps.filter(m => m.t || d.maps.some(x => x.id === m.id));
-  const m = merge(d, bases), changed = m.changed || n !== store.maps.length;
+  const n = store.maps.length, before = store.maps;
+  if (d.maps.length && !editing) store.maps = store.maps.filter(m => m.t || !isSample(m) || d.maps.some(x => x.id === m.id));
+  let m; try { m = merge(d, bases); } catch (e) { store.maps = before; throw e; }
+  const changed = m.changed || n !== store.maps.length;
   if (m.reset || !store.maps.some(x => x.id === store.active)) {
     if (editing) { els.get(editing.id)?.removeAttribute('contenteditable'); editing = null; }
     cur(); undoS = []; redoS = []; if (!find(sel)) { sel = root().id; render(); home(); }
